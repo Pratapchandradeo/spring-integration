@@ -17,12 +17,17 @@
 package org.springframework.integration.file.outbound;
 
 import java.io.BufferedOutputStream;
+import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.attribute.PosixFilePermission;
@@ -90,6 +95,7 @@ import static org.mockito.Mockito.when;
  * @author Alen Turkovic
  * @author Glenn Renfro
  * @author Thomas Knall
+ * @author Pratap Chandra Deo
  */
 public class FileWritingMessageHandlerTests implements TestApplicationContextAware {
 
@@ -704,6 +710,87 @@ public class FileWritingMessageHandlerTests implements TestApplicationContextAwa
 	}
 
 	@Test
+	void closeFailureIsPropagatedAndTempFileIsNotPromoted(@TempDir File localRoot) {
+		File out = new File(localRoot, "out");
+		FileWritingMessageHandler failingHandler = handlerWithFailingWriterClose(out, false);
+		failingHandler.setFileNameGenerator(message -> "payload.txt");
+		failingHandler.setOutputChannel(new NullChannel());
+		failingHandler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
+		failingHandler.setApplicationContext(new GenericApplicationContext());
+		failingHandler.afterPropertiesSet();
+
+		assertThatExceptionOfType(MessageHandlingException.class)
+				.isThrownBy(() -> failingHandler.handleMessage(new GenericMessage<>("important payload")))
+				.withRootCauseInstanceOf(IOException.class)
+				.withStackTraceContaining("No space left on device");
+
+		assertThat(new File(out, "payload.txt")).doesNotExist();
+	}
+
+	@Test
+	void closeFailureOnByteArrayIsPropagatedAndTempFileIsNotPromoted(@TempDir File localRoot) {
+		File out = new File(localRoot, "out");
+		FileWritingMessageHandler failingHandler = new FileWritingMessageHandler(out) {
+
+			@Override
+			protected BufferedOutputStream createOutputStream(File fileToWriteTo, boolean append)
+					throws FileNotFoundException {
+
+				OutputStream target = new FileOutputStream(fileToWriteTo, append);
+				return new BufferedOutputStream(target) {
+
+					@Override
+					public void close() throws IOException {
+						target.close();
+						throw new IOException("No space left on device");
+					}
+
+				};
+			}
+
+		};
+		failingHandler.setFileNameGenerator(message -> "payload.bin");
+		failingHandler.setOutputChannel(new NullChannel());
+		failingHandler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
+		failingHandler.setApplicationContext(new GenericApplicationContext());
+		failingHandler.afterPropertiesSet();
+
+		assertThatExceptionOfType(MessageHandlingException.class)
+				.isThrownBy(() -> failingHandler.handleMessage(new GenericMessage<>("important payload".getBytes())))
+				.withRootCauseInstanceOf(IOException.class)
+				.withStackTraceContaining("No space left on device");
+
+		assertThat(new File(out, "payload.bin")).doesNotExist();
+	}
+
+	@Test
+	void closeFailureIsSuppressedWhenWriteAlreadyFailed(@TempDir File localRoot) {
+		File out = new File(localRoot, "out");
+		FileWritingMessageHandler failingHandler = handlerWithFailingWriterClose(out, true);
+		failingHandler.setFileNameGenerator(message -> "payload.txt");
+		failingHandler.setOutputChannel(new NullChannel());
+		failingHandler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
+		failingHandler.setApplicationContext(new GenericApplicationContext());
+		failingHandler.afterPropertiesSet();
+
+		assertThatExceptionOfType(MessageHandlingException.class)
+				.isThrownBy(() -> failingHandler.handleMessage(new GenericMessage<>("important payload")))
+				.satisfies((MessageHandlingException ex) -> {
+					Throwable rootCause = ex.getMostSpecificCause();
+					assertThat(rootCause)
+							.isInstanceOf(IOException.class)
+							.hasMessage("write failed");
+					assertThat(rootCause.getSuppressed())
+							.singleElement()
+							.isInstanceOf(IOException.class)
+							.extracting(Throwable::getMessage)
+							.isEqualTo("No space left on device");
+				});
+
+		assertThat(new File(out, "payload.txt")).doesNotExist();
+	}
+
+	@Test
 	public void checkPathThrowsOnDirectoryTraversal() {
 		Message<?> message = MessageBuilder.withPayload("testdata").build();
 		DefaultFileNameGenerator fileNameGenerator = new DefaultFileNameGenerator();
@@ -749,6 +836,40 @@ public class FileWritingMessageHandlerTests implements TestApplicationContextAwa
 		finally {
 			executorService.shutdownNow();
 		}
+	}
+
+	private static FileWritingMessageHandler handlerWithFailingWriterClose(File out, boolean failWrite) {
+		return new FileWritingMessageHandler(out) {
+
+			@Override
+			protected BufferedWriter createWriter(File fileToWriteTo, boolean append) throws FileNotFoundException {
+				Writer target;
+				try {
+					target = new FileWriter(fileToWriteTo, append);
+				}
+				catch (IOException ex) {
+					throw new FileNotFoundException(ex.getMessage());
+				}
+				return new BufferedWriter(target) {
+
+					@Override
+					public void write(String str, int off, int len) throws IOException {
+						if (failWrite) {
+							throw new IOException("write failed");
+						}
+						super.write(str, off, len);
+					}
+
+					@Override
+					public void close() throws IOException {
+						target.close();
+						throw new IOException("No space left on device");
+					}
+
+				};
+			}
+
+		};
 	}
 
 	void assertFileContentIsMatching(Message<?> result) throws IOException {

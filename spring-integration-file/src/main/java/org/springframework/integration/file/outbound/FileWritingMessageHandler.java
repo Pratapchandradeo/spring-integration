@@ -118,6 +118,7 @@ import org.springframework.util.StringUtils;
  * @author Christian Tzolov
  * @author Ngoc Nhan
  * @author Thomas Knall
+ * @author Pratap Chandra Deo
  *
  * @since 7.0
  */
@@ -663,6 +664,7 @@ public class FileWritingMessageHandler extends AbstractReplyProducingMessageHand
 	private void appendStreamToFile(File fileToWriteTo, InputStream sourceFileInputStream) throws IOException {
 		FileState state = getFileState(fileToWriteTo, false);
 		BufferedOutputStream bos = null;
+		Exception pending = null;
 		try (InputStream inputStream = sourceFileInputStream) {
 			bos = state != null ? state.stream : createOutputStream(fileToWriteTo, true);
 			byte[] buffer = new byte[StreamUtils.BUFFER_SIZE];
@@ -674,24 +676,56 @@ public class FileWritingMessageHandler extends AbstractReplyProducingMessageHand
 				bos.write(System.lineSeparator().getBytes());
 			}
 		}
-		finally {
-			cleanUpFileState(fileToWriteTo, state, bos);
+		catch (Exception ex) {
+			pending = ex;
 		}
+		finally {
+			cleanUpFileState(fileToWriteTo, state, bos, pending);
+		}
+		rethrowPending(pending);
 	}
 
-	private void cleanUpFileState(File fileToWriteTo, @Nullable FileState state, @Nullable Closeable closeable) {
+	/**
+	 * Close the writer or stream unless {@link FileExistsMode#APPEND_NO_FLUSH} is holding
+	 * it open. Always clears {@link #fileStates} when a close is attempted.
+	 * A failing {@code close()} is part of the write: it propagates when {@code pending}
+	 * is {@code null}, and is attached as a suppressed exception otherwise, matching
+	 * try-with-resources.
+	 */
+	private void cleanUpFileState(File fileToWriteTo, @Nullable FileState state, @Nullable Closeable closeable,
+			@Nullable Exception pending) throws IOException {
+
+		if (state != null && this.flushTask != null) {
+			state.lastWrite = System.currentTimeMillis();
+			return;
+		}
 		try {
-			if (state == null || this.flushTask == null) {
-				if (closeable != null) {
-					closeable.close();
-				}
-				clearState(fileToWriteTo, state);
-			}
-			else {
-				state.lastWrite = System.currentTimeMillis();
+			if (closeable != null) {
+				closeable.close();
 			}
 		}
 		catch (IOException ex) {
+			if (pending != null) {
+				pending.addSuppressed(ex);
+			}
+			else {
+				throw ex;
+			}
+		}
+		finally {
+			clearState(fileToWriteTo, state);
+		}
+	}
+
+	private static void rethrowPending(@Nullable Exception pending) throws IOException {
+		if (pending instanceof IOException ioEx) {
+			throw ioEx;
+		}
+		if (pending instanceof RuntimeException runtimeEx) {
+			throw runtimeEx;
+		}
+		if (pending != null) {
+			throw new IllegalStateException(pending);
 		}
 	}
 
@@ -726,6 +760,7 @@ public class FileWritingMessageHandler extends AbstractReplyProducingMessageHand
 	private void writeBytesToFile(File fileToWriteTo, boolean append, byte[] bytes) throws IOException {
 		FileState state = getFileState(fileToWriteTo, false);
 		BufferedOutputStream bos = null;
+		Exception pending = null;
 		try {
 			bos = state != null ? state.stream : createOutputStream(fileToWriteTo, append);
 			bos.write(bytes);
@@ -733,9 +768,13 @@ public class FileWritingMessageHandler extends AbstractReplyProducingMessageHand
 				bos.write(System.lineSeparator().getBytes());
 			}
 		}
-		finally {
-			cleanUpFileState(fileToWriteTo, state, bos);
+		catch (Exception ex) {
+			pending = ex;
 		}
+		finally {
+			cleanUpFileState(fileToWriteTo, state, bos, pending);
+		}
+		rethrowPending(pending);
 	}
 
 	private File handleStringMessage(String content, @Nullable File originalFile, File tempFile, File resultFile,
@@ -769,6 +808,7 @@ public class FileWritingMessageHandler extends AbstractReplyProducingMessageHand
 	private void writeStringToFile(File fileToWriteTo, boolean append, String content) throws IOException {
 		FileState state = getFileState(fileToWriteTo, true);
 		BufferedWriter writer = null;
+		Exception pending = null;
 		try {
 			writer = state != null ? state.writer : createWriter(fileToWriteTo, append);
 			writer.write(content);
@@ -776,9 +816,13 @@ public class FileWritingMessageHandler extends AbstractReplyProducingMessageHand
 				writer.newLine();
 			}
 		}
-		finally {
-			cleanUpFileState(fileToWriteTo, state, writer);
+		catch (Exception ex) {
+			pending = ex;
 		}
+		finally {
+			cleanUpFileState(fileToWriteTo, state, writer, pending);
+		}
+		rethrowPending(pending);
 	}
 
 	private File determineFileToWrite(File resultFile, File tempFile) {
