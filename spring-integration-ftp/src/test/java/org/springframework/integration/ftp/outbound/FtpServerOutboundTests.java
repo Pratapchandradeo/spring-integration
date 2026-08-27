@@ -23,6 +23,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.nio.file.InvalidPathException;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
@@ -95,6 +96,7 @@ import static org.mockito.Mockito.verify;
  * @author Artem Bilan
  * @author Gary Russell
  * @author Glenn Renfro
+ * @author Pratap Chandra Deo
  *
  * @since 3.0
  */
@@ -211,8 +213,9 @@ public class FtpServerOutboundTests extends FtpTestSupport {
 	@Test
 	public void testInt2866InvalidLocalDirectoryExpression() {
 		assertThatCode(() -> this.invalidDirExpression.send(new GenericMessage<Object>("/ftpSource/ ftpSource1.txt")))
-				.hasRootCauseInstanceOf(IllegalArgumentException.class)
-				.hasStackTraceContaining("Failed to make local directory");
+				.hasStackTraceContaining("java.lang.IllegalArgumentException: Failed to make local directory")
+				.rootCause()
+				.isInstanceOfAny(IOException.class, InvalidPathException.class);
 	}
 
 	@Test

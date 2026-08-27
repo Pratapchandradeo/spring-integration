@@ -25,6 +25,7 @@ import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.InvalidPathException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -87,6 +88,7 @@ import static org.mockito.Mockito.verify;
  * @author Gary Russell
  * @author Darryl Smith
  * @author Glenn Renfro
+ * @author Pratap Chandra Deo
  *
  * @since 3.0
  */
@@ -191,8 +193,9 @@ public class SftpServerOutboundTests extends SftpTestSupport {
 		assertThatExceptionOfType(Exception.class)
 				.isThrownBy(() ->
 						this.invalidDirExpression.send(new GenericMessage<Object>("sftpSource/ sftpSource1.txt")))
-				.withRootCauseInstanceOf(IllegalArgumentException.class)
-				.withStackTraceContaining("Failed to make local directory");
+				.withStackTraceContaining("java.lang.IllegalArgumentException: Failed to make local directory")
+				.satisfies(ex -> assertThat(ex).rootCause()
+						.isInstanceOfAny(IOException.class, InvalidPathException.class));
 	}
 
 	@Test
