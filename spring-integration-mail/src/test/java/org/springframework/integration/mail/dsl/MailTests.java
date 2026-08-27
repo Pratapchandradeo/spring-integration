@@ -66,6 +66,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Artem Bilan
  * @author Alexander Pinske
  * @author Glenn Renfro
+ * @author Pratap Chandra Deo
  */
 @SpringJUnitConfig
 @DirtiesContext
@@ -155,6 +156,11 @@ public class MailTests {
 
 	@Test
 	public void testImap() throws Exception {
+		MimeMessage ignored =
+				GreenMailUtil.createTextEmail("Foo <foo@bar>", "Bar <bar@baz>", "Ignore Me", "ignored\r\n",
+						mailServer.getImap().getServerSetup());
+		mailServer.getUserManager().getUser("imapuser").deliver(ignored);
+
 		MimeMessage mimeMessage =
 				GreenMailUtil.createTextEmail("Foo <foo@bar>", "Bar <bar@baz>", "Test Email", "foo\r\n",
 						mailServer.getImap().getServerSetup());
@@ -171,10 +177,16 @@ public class MailTests {
 		assertThat(mm.getContent()).isEqualTo("foo\r\n");
 		assertThat(message.getHeaders()).containsKey(IntegrationMessageHeaderAccessor.CLOSEABLE_RESOURCE);
 		message.getHeaders().get(IntegrationMessageHeaderAccessor.CLOSEABLE_RESOURCE, Closeable.class).close();
+		assertThat(this.imapChannel.receive(2000)).isNull();
 	}
 
 	@Test
 	public void testImapIdle() throws Exception {
+		MimeMessage ignored =
+				GreenMailUtil.createTextEmail("Foo <foo@bar>", "Bar <bar@baz>", "Ignore Me", "ignored\r\n",
+						mailServer.getImap().getServerSetup());
+		mailServer.getUserManager().getUser("imapidleuser").deliver(ignored);
+
 		MimeMessage mimeMessage =
 				GreenMailUtil.createTextEmail("Foo <foo@bar>", "Bar <bar@baz>", "Test Email", "foo\r\n",
 						mailServer.getImap().getServerSetup());
@@ -190,6 +202,7 @@ public class MailTests {
 		assertThat(headers.get(MailHeaders.SUBJECT)).isEqualTo("Test Email");
 		assertThat(message.getPayload()).isEqualTo("foo\r\n");
 		assertThat(message.getHeaders()).containsKey(IntegrationMessageHeaderAccessor.CLOSEABLE_RESOURCE);
+		assertThat(this.imapIdleChannel.receive(2000)).isNull();
 		this.imapIdleAdapter.stop();
 		assertThat(TestUtils.<Boolean>getPropertyValue(this.imapIdleAdapter, "shouldReconnectAutomatically"))
 				.isFalse();
@@ -234,6 +247,7 @@ public class MailTests {
 			return IntegrationFlow
 					.from(Mail.imapInboundAdapter("imap://imapuser:pw@localhost:" + mailServer.getImap().getPort() + "/INBOX")
 									.searchTermStrategy(this::fromAndNotSeenTerm)
+									.selector(msg -> "Test Email".equals(msg.getSubject()))
 									.userFlag("testSIUserFlag")
 									.autoCloseFolder(false)
 									.simpleContent(true)
@@ -250,6 +264,7 @@ public class MailTests {
 					.from(Mail.imapIdleAdapter("imap://imapidleuser:pw@localhost:" + mailServer.getImap().getPort() + "/INBOX")
 							.autoStartup(true)
 							.searchTermStrategy(this::fromAndNotSeenTerm)
+							.selector(msg -> "Test Email".equals(msg.getSubject()))
 							.userFlag("testSIUserFlag")
 							.autoCloseFolder(false)
 							.javaMailProperties(p -> p.put("mail.debug", "false")

@@ -1066,6 +1066,21 @@ XML::
 
 In the preceding example, thanks to the `mail-filter-expression` attribute, only messages that contain 'Spring Integration' in the subject line are produced by this adapter.
 
+Starting with version 7.2, the Java DSL `selector()` accepts a `CheckedFunction`, so the lambda may call `MimeMessage` methods that throw `MessagingException`:
+
+[source,java]
+----
+@Bean
+public IntegrationFlow imapMailInboundFlow() {
+    return IntegrationFlow
+        .from(Mail.imapInboundAdapter("imaps://[username]:[password]@imap.gmail.com/INBOX")
+                .selector(msg -> msg.getSubject() != null && msg.getSubject().contains("Spring Integration")),
+            e -> e.poller(Pollers.fixedRate(5000)))
+        .channel("receiveChannel")
+        .get();
+}
+----
+
 Another reasonable question is what happens on the next poll or idle event or what happens when such an adapter is restarted.
 Can there be duplication of messages to be filtered? In other words, if, on the last retrieval where there were five new messages and only one passed the filter, what happens with the other four?
 Would they go through the filtering logic again on the next poll or idle?
