@@ -113,3 +113,39 @@ With Java DSL a configuration for this channel adapter is like this:
         .criteria((message) -> Criteria.where("id").is(message.getHeaders().get("personId")))
         .values("{age:36}"))
 ----
+
+[[r2dbc-lock-registry]]
+== R2DBC Lock Registry
+
+Starting with version 7.2, the `R2dbcLockRegistry` provides a `ReactiveLockRegistry` implementation backed by the same `INT_LOCK` table as the xref:jdbc/lock-registry.adoc[JDBC Lock Registry].
+A WebFlux / R2DBC application can therefore take a distributed lock without a blocking `DataSource`, and a JDBC node can still exclude an R2DBC node (and the other way around) when they share that table.
+
+The registry is based on the `R2dbcLockRepository` abstraction and its `DefaultR2dbcLockRepository` implementation.
+Construct the repository from an R2DBC `ConnectionFactory`, then pass it to the registry:
+
+[source,java]
+----
+@Bean
+DefaultR2dbcLockRepository r2dbcLockRepository(ConnectionFactory connectionFactory) {
+    return new DefaultR2dbcLockRepository(connectionFactory);
+}
+
+@Bean
+R2dbcLockRegistry r2dbcLockRegistry(R2dbcLockRepository r2dbcLockRepository) {
+    return new R2dbcLockRegistry(r2dbcLockRepository);
+}
+----
+
+Use `executeLocked()` from a reactive pipeline:
+
+[source,java]
+----
+return r2dbcLockRegistry.executeLocked(orderId, () ->
+        inventory.reserve(orderId)
+                .flatMap(payment::charge));
+----
+
+The `DefaultR2dbcLockRepository` supports the same operational knobs as the JDBC repository: `prefix`, `region`, custom insert/update/renew queries, `checkDatabaseOnStart`, and a client `id`.
+The `R2dbcLockRegistry` supports `idleBetweenTries`, `cacheCapacity`, custom TTL on acquire, and `renewLock(Object, Duration)`.
+
+IMPORTANT: Unlock after TTL expiry throws `ConcurrentModificationException`, the same contract as `JdbcLockRegistry`.

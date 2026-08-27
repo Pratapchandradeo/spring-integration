@@ -1489,6 +1489,26 @@ Starting with version 7.0, the `RedisLock` implements `DistributedLock` interfac
 A `RedisLock` can now be acquired using the `lock(Duration ttl)` or `tryLock(long time, TimeUnit unit, Duration ttl)` method, with a specified time-to-live (TTL) value.
 The `RedisLockRegistry` now provides new `renewLock(Object lockKey, Duration ttl)` method, allowing to renew the lock with a custom time-to-live value.
 
+[[reactive-redis-lock-registry]]
+=== Reactive Redis Lock Registry
+
+Starting with version 7.2, `ReactiveRedisLockRegistry` is the non-blocking counterpart of `RedisLockRegistry`.
+It uses `ReactiveStringRedisTemplate` and the same obtain/renew/unlock Lua scripts.
+Acquire waits by polling (`idleBetweenTries`, default 100ms) rather than Redis pub/sub.
+
+[source,java]
+----
+@Bean
+ReactiveRedisLockRegistry reactiveRedisLockRegistry(ReactiveRedisConnectionFactory connectionFactory) {
+    return new ReactiveRedisLockRegistry(connectionFactory, "my-lock-key");
+}
+----
+
+Use it from WebFlux or any Reactor pipeline through `executeLocked()`.
+Do not wrap `RedisLockRegistry` in `Mono.fromCallable(...).subscribeOn(boundedElastic)`: unlock can still fail when the continuation runs on another thread.
+
+The reactive registry supports custom TTL, `renewLock(Object, Duration)`, `cacheCapacity` and `expireUnusedOlderThan(long)`.
+
 Starting with version 7.1, the RedisLockRegistry uses native Redis CAS (Compare-And-Set) and CAD (Compare-And-Delete) commands for Redis 8.4 or later.
 For older Redis versions, the registry automatically falls back to the previous Lua script-based approach.
 

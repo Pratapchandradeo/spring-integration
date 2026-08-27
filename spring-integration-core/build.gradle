@@ -38,6 +38,7 @@
         optionalApi libs.apache.avro
         optionalApi 'org.jetbrains.kotlinx:kotlinx-coroutines-reactor'
 
+        testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-reactor'
         testImplementation 'com.google.protobuf:protobuf-java-util'
         testImplementation libs.org.aspectj.aspectjweaver
         testImplementation 'io.micrometer:micrometer-observation-test'

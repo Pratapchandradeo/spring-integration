@@ -1,0 +1,12 @@
+[[migration-7.1-7.2]]
+= Changes between 7.1 and 7.2
+
+[[x7.2-new-components-history]]
+== New Components
+
+[[x7.2-reactive-locks-history]]
+=== Reactive Distributed Locks
+
+A `ReactiveLockRegistry` abstraction, `DefaultReactiveLockRegistry`, `R2dbcLockRegistry` and `ReactiveRedisLockRegistry` have been introduced for non-blocking exclusive access.
+Kotlin coroutine extensions wrap the same SPI with `suspend` functions.
+See xref:distributed-locks.adoc#reactive-distributed-locks[Reactive and Kotlin Coroutines Support] for more information.

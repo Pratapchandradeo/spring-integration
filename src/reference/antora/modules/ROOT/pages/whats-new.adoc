@@ -17,6 +17,12 @@ Java 17 is still the baseline, but Java 25 is supported.
 [[x7.2-new-components]]
 === New Components
 
+[[x7.2-reactive-locks]]
+==== Reactive Distributed Locks
+
+The `ReactiveLockRegistry` and `ReactiveLock` abstractions provide non-blocking exclusive access for WebFlux, R2DBC and Kotlin coroutines.
+See xref:distributed-locks.adoc#reactive-distributed-locks[Reactive and Kotlin Coroutines Support] for more information.
+
 [[x7.2-general-changes]]
 === General Changes
 
@@ -37,6 +43,18 @@ See xref:amqp/outbound-channel-adapter.adoc[] for more information.
 The `METADATA_VALUE` column in the `JdbcMetadataStore` schema scripts is now `NOT NULL`.
 Existing databases created with older scripts should remove any null-valued rows and alter the column to `NOT NULL` when upgrading.
 See xref:jdbc/metadata-store.adoc[] for more information.
+
+[[x7.2-r2dbc-changes]]
+=== R2DBC Support Changes
+
+The `R2dbcLockRegistry` provides a reactive distributed lock using the same `INT_LOCK` table as `JdbcLockRegistry`.
+See xref:r2dbc.adoc#r2dbc-lock-registry[R2DBC Lock Registry] for more information.
+
+[[x7.2-redis-changes]]
+=== Redis Support Changes
+
+The `ReactiveRedisLockRegistry` provides a non-blocking Redis lock for Reactor pipelines.
+See xref:redis.adoc#reactive-redis-lock-registry[Reactive Redis Lock Registry] for more information.
 
 [[x7.2-http-changes]]
 === HTTP Support Changes

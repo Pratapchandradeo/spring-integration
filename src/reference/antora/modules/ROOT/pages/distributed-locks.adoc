@@ -57,3 +57,44 @@ if(lock.tryLock(100, TimeUnit.MILLISECONDS, timeToLive)){
     }
 }
 ----
+
+[[reactive-distributed-locks]]
+== Reactive and Kotlin Coroutines Support
+
+Starting with version 7.2, Spring Integration provides a `ReactiveLockRegistry` abstraction for non-blocking exclusive access.
+This is the reactive counterpart of `LockRegistry`.
+Do not call `java.util.concurrent.locks.Lock` methods from a Reactor or coroutine pipeline: lock ownership is thread-bound and unlock can fail with `IllegalMonitorStateException` when the publisher continues on another thread.
+
+The `ReactiveLock` is owned by a client token rather than a `Thread`.
+Prefer `ReactiveLockRegistry.executeLocked()` over raw `lock()` / `unlock()` so that successful completion, error and cancellation all release the lock:
+
+[source,java]
+----
+ReactiveLockRegistry<?> registry = new DefaultReactiveLockRegistry();
+return registry.executeLocked("someLockKey", () ->
+        inventory.reserve(orderId)
+                .flatMap(payment::charge));
+----
+
+A variant with `Duration` throws a `java.util.concurrent.TimeoutException` when the lock cannot be acquired in time.
+
+Kotlin coroutine extensions live next to the Java SPI.
+They wrap the same `ReactiveLockRegistry` with `suspend` functions:
+
+[source,kotlin]
+----
+suspend fun place(orderId: String): Order =
+    registry.withLock(orderId) {
+        inventory.reserve(orderId)
+        payment.charge(orderId)
+    }
+----
+
+Spring Integration provides these `ReactiveLockRegistry` implementations:
+
+* `DefaultReactiveLockRegistry` -- in-process
+* xref:r2dbc.adoc#r2dbc-lock-registry[R2DBC] -- same `INT_LOCK` table as JDBC
+* xref:redis.adoc#reactive-redis-lock-registry[Redis]
+
+Reactive locks are not reentrant.
+EIP components such as the aggregator, resequencer and `LockRegistryLeaderInitiator` still use the blocking `LockRegistry`.
