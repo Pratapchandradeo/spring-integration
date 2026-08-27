@@ -17,7 +17,10 @@
 package org.springframework.integration.util;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
 
 import io.micrometer.context.ContextSnapshotFactory;
 import org.apache.commons.logging.Log;
@@ -49,6 +52,7 @@ import org.springframework.util.ClassUtils;
  * Utilities for adapting integration components to/from reactive types.
  *
  * @author Artem Bilan
+ * @author Pratap
  *
  * @since 5.3
  */
@@ -66,6 +70,12 @@ public final class IntegrationReactiveUtils {
 	 * A default delay before repeating an empty source {@link Mono} as 1 second {@link Duration}.
 	 */
 	public static final Duration DEFAULT_DELAY_WHEN_EMPTY = Duration.ofSeconds(1);
+
+	/**
+	 * Reactor subscriber-context key for a local {@code onNextDropped} hook.
+	 * The constant on {@code reactor.core.publisher.Hooks} is not public.
+	 */
+	private static final String ON_NEXT_DROPPED_KEY = "reactor.onNextDropped.local";
 
 	/**
 	 * The indicator that {@code io.micrometer:context-propagation} library is on classpath.
@@ -122,20 +132,53 @@ public final class IntegrationReactiveUtils {
 	 * or falls back to 1-second duration.
 	 * If a produced message has an
 	 * {@link org.springframework.integration.IntegrationMessageHeaderAccessor#ACKNOWLEDGMENT_CALLBACK} header
-	 * it is ack'ed in the {@link Mono#doOnSuccess} and nack'ed in the {@link Mono#doOnError}.
+	 * it is ack'ed in {@link Flux#doOnNext} after {@code subscribeOn} (past the cancel-drop window)
+	 * and nack'ed in the {@link Mono#doOnError} or when an in-flight pull is discarded on cancel.
+	 * If the subscription is cancelled after a value has already been pulled, that in-flight
+	 * message is rescued: a {@link PollableChannel}-backed source is re-queued with a
+	 * non-blocking {@code send(message, 0)} (falling back to nack if the send fails), and
+	 * any other {@link MessageSource} is nack'd via its acknowledgment callback when present.
 	 * @param messageSource the {@link MessageSource} to adapt.
 	 * @param <T> the expected payload type.
 	 * @return a {@link Flux} which pulls messages from the {@link MessageSource} on demand.
 	 */
-	@SuppressWarnings("NullAway")
+	@SuppressWarnings({"NullAway", "unchecked", "rawtypes"})
 	public static <T> Flux<Message<T>> messageSourceToFlux(MessageSource<T> messageSource) {
+		AtomicReference<Message<?>> lastRescued = new AtomicReference<>();
+		AtomicReference<Message<T>> pending = new AtomicReference<>();
+		Consumer<Message> rescueOnce = (message) -> {
+			if (message != null && lastRescued.getAndSet(message) != message) {
+				rescueUndeliveredMessage(messageSource, message);
+			}
+		};
 		return Mono.
-				<Message<T>>create(monoSink ->
-				monoSink.onRequest(value -> monoSink.success(messageSource.receive())))
-				.doOnSuccess((message) -> {
-					if (message != null) {
-						AckUtils.autoAck(StaticMessageHeaderAccessor.getAcknowledgmentCallback(message));
-					}
+				<Message<T>>create((monoSink) -> {
+					lastRescued.set(null);
+					pending.set(null);
+					AtomicBoolean cancelled = new AtomicBoolean();
+					monoSink.onCancel(() -> {
+						cancelled.set(true);
+						Message<T> leftover = pending.getAndSet(null);
+						if (leftover != null) {
+							rescueOnce.accept(leftover);
+						}
+					});
+					monoSink.onRequest((value) -> {
+						Message<T> message = messageSource.receive();
+						if (message == null) {
+							monoSink.success();
+							return;
+						}
+						pending.set(message);
+						if (cancelled.get()) {
+							Message<T> leftover = pending.getAndSet(null);
+							if (leftover != null) {
+								rescueOnce.accept(leftover);
+							}
+							return;
+						}
+						monoSink.success(message);
+					});
 				})
 				.doOnError(MessagingException.class,
 						(ex) -> {
@@ -145,7 +188,23 @@ public final class IntegrationReactiveUtils {
 							}
 							LOGGER.error("Error from Flux for : " + messageSource, ex);
 						})
+				.doOnDiscard(Message.class, (message) -> {
+					if (pending.compareAndSet((Message<T>) message, null)) {
+						rescueOnce.accept(message);
+					}
+				})
+				.contextWrite((ctx) ->
+						ctx.put(ON_NEXT_DROPPED_KEY, (Consumer<Object>) (dropped) -> {
+							if (dropped instanceof Message<?> droppedMessage
+									&& pending.compareAndSet((Message<T>) droppedMessage, null)) {
+								rescueOnce.accept(droppedMessage);
+							}
+						}))
 				.subscribeOn(Schedulers.single())
+				.doOnNext((message) -> {
+					pending.compareAndSet(message, null);
+					AckUtils.autoAck(StaticMessageHeaderAccessor.getAcknowledgmentCallback(message));
+				})
 				.repeatWhenEmpty((repeat) ->
 						repeat.flatMap((increment) ->
 								Mono.deferContextual(ctx ->
@@ -161,8 +220,9 @@ public final class IntegrationReactiveUtils {
 	 * is returned as is because it is already a {@link Publisher};
 	 * - a {@link SubscribableChannel} is subscribed with a {@link MessageHandler}
 	 * for the {@link Sinks.Many#tryEmitNext(Object)} which is returned from this method;
-	 * - a {@link PollableChannel} is wrapped into a {@link MessageSource} lambda and reuses
-	 * {@link #messageSourceToFlux(MessageSource)}.
+	 * - a {@link PollableChannel} is adapted to a {@link MessageSource} that can re-queue
+	 * an in-flight message if the reactive subscription is cancelled after {@code receive(0)},
+	 * and reuses {@link #messageSourceToFlux(MessageSource)}.
 	 * @param messageChannel the {@link MessageChannel} to adapt.
 	 * @param <T> the expected payload type.
 	 * @return a {@link Flux} which uses a provided {@link MessageChannel} as a source for events to publish.
@@ -175,8 +235,8 @@ public final class IntegrationReactiveUtils {
 		else if (messageChannel instanceof SubscribableChannel) {
 			return adaptSubscribableChannelToPublisher((SubscribableChannel) messageChannel);
 		}
-		else if (messageChannel instanceof PollableChannel) {
-			return messageSourceToFlux(() -> (Message<T>) ((PollableChannel) messageChannel).receive(0));
+		else if (messageChannel instanceof PollableChannel pollableChannel) {
+			return messageSourceToFlux(new PollableChannelMessageSource<>(pollableChannel));
 		}
 		else {
 			throw new IllegalArgumentException("The 'messageChannel' must be an instance of Publisher, " +
@@ -218,6 +278,40 @@ public final class IntegrationReactiveUtils {
 			return sink.asFlux()
 					.doOnCancel(() -> inputChannel.unsubscribe(messageHandler));
 		});
+	}
+
+	private static <T> void rescueUndeliveredMessage(MessageSource<T> messageSource, Message<?> message) {
+		if (messageSource instanceof PollableChannelMessageSource<?> pollableSource) {
+			try {
+				if (pollableSource.requeue(message)) {
+					return;
+				}
+			}
+			catch (RuntimeException ex) {
+				LOGGER.warn("Failed to re-queue undelivered message after reactive cancel: " + message, ex);
+			}
+		}
+		AckUtils.autoNack(StaticMessageHeaderAccessor.getAcknowledgmentCallback(message));
+	}
+
+	private static final class PollableChannelMessageSource<T> implements MessageSource<T> {
+
+		private final PollableChannel channel;
+
+		PollableChannelMessageSource(PollableChannel channel) {
+			this.channel = channel;
+		}
+
+		@Override
+		@SuppressWarnings("unchecked")
+		public @Nullable Message<T> receive() {
+			return (Message<T>) this.channel.receive(0);
+		}
+
+		boolean requeue(Message<?> message) {
+			return this.channel.send(message, 0);
+		}
+
 	}
 
 }

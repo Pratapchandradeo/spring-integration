@@ -111,7 +111,8 @@ Internally it wraps a `MessageSource` into the repeatedly resubscribed `Mono` pr
 The subscription for this `Mono` is done using `Schedulers.boundedElastic()` to avoid possible blocking in the target `MessageSource`.
 When the message source returns `null` (no data to pull), the `Mono` is turned into a `repeatWhenEmpty()` state with a `delay` for a subsequent re-subscription based on a `IntegrationReactiveUtils.DELAY_WHEN_EMPTY_KEY` `Duration` entry from the subscriber context.
 By default, it is 1 second.
-If the `MessageSource` produces messages with a `IntegrationMessageHeaderAccessor.ACKNOWLEDGMENT_CALLBACK` information in the headers, it is acknowledged (if necessary) in the `doOnSuccess()` of the original `Mono` and rejected in the `doOnError()` if the downstream flow throws a `MessagingException` with the failed message to reject.
+If the `MessageSource` produces messages with a `IntegrationMessageHeaderAccessor.ACKNOWLEDGMENT_CALLBACK` information in the headers, it is acknowledged (if necessary) in `doOnNext()` after the value has passed `subscribeOn`, and rejected in `doOnError()` if the downstream flow throws a `MessagingException` with the failed message to reject.
+If the reactive subscription is cancelled after a value has already been pulled, that in-flight message is re-queued onto the originating `PollableChannel` when the source is channel-backed (best-effort, non-blocking `send(message, 0)`), or nack'd via its acknowledgment callback otherwise.
 This `ReactiveMessageSourceProducer` could be used for any use-case when a polling channel adapter's features should be turned into a reactive, on demand solution for any existing `MessageSource<?>` implementation.
 
 [[splitter-and-aggregator]]

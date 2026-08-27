@@ -16,6 +16,7 @@
 
 package org.springframework.integration.endpoint;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -32,6 +33,7 @@ import reactor.util.context.ContextView;
 import org.springframework.context.Lifecycle;
 import org.springframework.integration.IntegrationMessageHeaderAccessor;
 import org.springframework.integration.StaticMessageHeaderAccessor;
+import org.springframework.integration.acks.AckUtils;
 import org.springframework.integration.channel.ChannelUtils;
 import org.springframework.integration.channel.NullChannel;
 import org.springframework.integration.core.MessageProducer;
@@ -42,6 +44,7 @@ import org.springframework.integration.util.IntegrationReactiveUtils;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.PollableChannel;
 import org.springframework.messaging.ReactiveMessageHandler;
 import org.springframework.util.Assert;
 import org.springframework.util.ErrorHandler;
@@ -52,6 +55,7 @@ import org.springframework.util.ErrorHandler;
  *
  * @author Artem Bilan
  * @author Trung Pham
+ * @author Pratap
  *
  * @since 5.0
  */
@@ -79,6 +83,8 @@ public class ReactiveStreamsConsumer extends AbstractEndpoint implements Integra
 	private ErrorHandler errorHandler;
 
 	private volatile @Nullable Disposable subscription;
+
+	private volatile boolean stopping;
 
 	@SuppressWarnings("unchecked")
 	public ReactiveStreamsConsumer(MessageChannel inputChannel, MessageHandler messageHandler) {
@@ -178,6 +184,7 @@ public class ReactiveStreamsConsumer extends AbstractEndpoint implements Integra
 
 	@Override
 	protected void doStart() {
+		this.stopping = false;
 		if (this.lifecycleDelegate != null) {
 			this.lifecycleDelegate.start();
 		}
@@ -199,18 +206,34 @@ public class ReactiveStreamsConsumer extends AbstractEndpoint implements Integra
 		else if (this.subscriber != null) {
 			this.subscription =
 					fluxFromChannel
-							.subscribeWith(new SubscriberDecorator(this.subscriber, this.errorHandler));
+							.subscribeWith(new SubscriberDecorator(this.subscriber, this.errorHandler,
+									this::rescueUndeliveredMessage, () -> this.stopping));
 		}
 	}
 
 	@Override
 	protected void doStop() {
+		this.stopping = true;
 		if (this.subscription != null) {
 			this.subscription.dispose();
 		}
 		if (this.lifecycleDelegate != null) {
 			this.lifecycleDelegate.stop();
 		}
+	}
+
+	private void rescueUndeliveredMessage(Message<?> message) {
+		if (this.inputChannel instanceof PollableChannel pollableChannel) {
+			try {
+				if (pollableChannel.send(message, 0)) {
+					return;
+				}
+			}
+			catch (RuntimeException ex) {
+				logger.warn(ex, "Failed to re-queue undelivered message after reactive consumer stop: " + message);
+			}
+		}
+		AckUtils.autoNack(StaticMessageHeaderAccessor.getAcknowledgmentCallback(message));
 	}
 
 	private static final class MessageHandlerSubscriber
@@ -289,9 +312,17 @@ public class ReactiveStreamsConsumer extends AbstractEndpoint implements Integra
 
 		private final ErrorHandler errorHandler;
 
-		SubscriberDecorator(Subscriber<Message<?>> delegate, ErrorHandler errorHandler) {
+		private final Consumer<Message<?>> undeliveredMessageHandler;
+
+		private final BooleanSupplier stopping;
+
+		SubscriberDecorator(Subscriber<Message<?>> delegate, ErrorHandler errorHandler,
+				Consumer<Message<?>> undeliveredMessageHandler, BooleanSupplier stopping) {
+
 			this.delegate = delegate;
 			this.errorHandler = errorHandler;
+			this.undeliveredMessageHandler = undeliveredMessageHandler;
+			this.stopping = stopping;
 		}
 
 		@Override
@@ -302,6 +333,11 @@ public class ReactiveStreamsConsumer extends AbstractEndpoint implements Integra
 		@SuppressWarnings("try")
 		@Override
 		protected void hookOnNext(Message<?> message) {
+			if (isDisposed() || this.stopping.getAsBoolean()) {
+				this.undeliveredMessageHandler.accept(message);
+				return;
+			}
+
 			Message<?> messageToDeliver = message;
 
 			if (IntegrationReactiveUtils.isContextPropagationPresent) {

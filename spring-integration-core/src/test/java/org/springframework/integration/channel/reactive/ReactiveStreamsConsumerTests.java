@@ -47,6 +47,7 @@ import org.springframework.integration.config.ConsumerEndpointFactoryBean;
 import org.springframework.integration.endpoint.ReactiveStreamsConsumer;
 import org.springframework.integration.handler.MethodInvokingMessageHandler;
 import org.springframework.integration.test.support.TestApplicationContextAware;
+import org.springframework.integration.util.IntegrationReactiveUtils;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageDeliveryException;
 import org.springframework.messaging.MessageHandler;
@@ -65,6 +66,7 @@ import static org.mockito.Mockito.verify;
 
 /**
  * @author Artem Bilan
+ * @author Pratap
  *
  * @since 5.0
  */
@@ -364,6 +366,65 @@ public class ReactiveStreamsConsumerTests implements TestApplicationContextAware
 
 		assertThat(result.get()).isSameAs(testMessage);
 		assertThat(spied.get()).isSameAs(testMessage);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	public void testReactiveStreamsConsumerDoesNotLoseMessageOnStopAlone() throws InterruptedException {
+		int iterations = 300;
+		int stealCount = 0;
+		for (int iteration = 0; iteration < iterations; iteration++) {
+			QueueChannel testChannel = new QueueChannel();
+			Subscriber<Message<?>> testSubscriber = (Subscriber<Message<?>>) Mockito.mock(Subscriber.class);
+			BlockingQueue<Message<?>> messages = new LinkedBlockingQueue<>();
+
+			willAnswer(i -> {
+				messages.put((Message<?>) i.getArgument(0));
+				return null;
+			}).given(testSubscriber).onNext(any(Message.class));
+
+			ReactiveStreamsConsumer reactiveConsumer = new ReactiveStreamsConsumer(testChannel, testSubscriber);
+			DirectFieldAccessor dfa = new DirectFieldAccessor(reactiveConsumer);
+			Flux<Message<?>> publisher = (Flux<Message<?>>) dfa.getPropertyValue("publisher");
+			dfa.setPropertyValue("publisher",
+					publisher.contextWrite((ctx) ->
+							ctx.put(IntegrationReactiveUtils.DELAY_WHEN_EMPTY_KEY, Duration.ofMillis(1))));
+			reactiveConsumer.setBeanFactory(TEST_INTEGRATION_CONTEXT);
+			reactiveConsumer.afterPropertiesSet();
+			reactiveConsumer.start();
+
+			Message<?> testMessage = new GenericMessage<>("test");
+			testChannel.send(testMessage);
+
+			ArgumentCaptor<Subscription> captor = ArgumentCaptor.forClass(Subscription.class);
+			verify(testSubscriber).onSubscribe(captor.capture());
+			captor.getValue().request(1);
+
+			assertThat(messages.poll(10, TimeUnit.SECONDS)).isSameAs(testMessage);
+
+			reactiveConsumer.stop();
+			testChannel.send(new GenericMessage<>("bait-" + iteration));
+
+			for (int spin = 0; spin < 20000 && testChannel.getQueueSize() > 0; spin++) {
+				// give a concurrent late receive(0) a chance to steal the bait
+			}
+
+			// Rescue runs on Schedulers.single(); wait for it to put the message back.
+			if (testChannel.getQueueSize() == 0) {
+				try {
+					await().pollInterval(Duration.ofMillis(1))
+							.atMost(Duration.ofMillis(200))
+							.until(() -> testChannel.getQueueSize() > 0);
+				}
+				catch (org.awaitility.core.ConditionTimeoutException ex) {
+					stealCount++;
+				}
+			}
+			if (testChannel.getQueueSize() > 0) {
+				assertThat(testChannel.getQueueSize()).as("stop rescue must not duplicate").isEqualTo(1);
+			}
+		}
+		assertThat(stealCount).as("messages silently lost on stop()").isZero();
 	}
 
 }
