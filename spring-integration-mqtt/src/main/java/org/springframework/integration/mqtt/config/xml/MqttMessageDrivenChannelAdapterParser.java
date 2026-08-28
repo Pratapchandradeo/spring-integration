@@ -48,6 +48,7 @@ public class MqttMessageDrivenChannelAdapterParser extends AbstractChannelAdapte
 		IntegrationNamespaceUtils.setReferenceIfAttributeDefined(builder, element, "error-channel");
 		IntegrationNamespaceUtils.setValueIfAttributeDefined(builder, element, "qos");
 		IntegrationNamespaceUtils.setValueIfAttributeDefined(builder, element, "manual-acks");
+		IntegrationNamespaceUtils.setValueIfAttributeDefined(builder, element, "concurrency");
 
 		return builder.getBeanDefinition();
 	}

@@ -52,6 +52,7 @@ import org.springframework.util.Assert;
  * @author Artem Vozhdayenko
  * @author Jiri Soucek
  * @author Glenn Renfro
+ * @author Pratap
  *
  * @since 4.0
  *
@@ -78,6 +79,8 @@ public abstract class AbstractMqttMessageDrivenChannelAdapter<T, C> extends Mess
 	private long quiescentTimeout = ClientManager.QUIESCENT_TIMEOUT;
 
 	private boolean manualAcks;
+
+	private int concurrency = 1;
 
 	@SuppressWarnings("NullAway.Init")
 	private ApplicationEventPublisher applicationEventPublisher;
@@ -217,9 +220,53 @@ public abstract class AbstractMqttMessageDrivenChannelAdapter<T, C> extends Mess
 		return this.quiescentTimeout;
 	}
 
+	/**
+	 * The number of MQTT clients used to partition topic subscriptions.
+	 * Default {@code 1} keeps the current single-client behavior.
+	 * Must be at least {@code 1} and cannot be changed while the adapter is running.
+	 * A value greater than {@code 1} is not supported when a {@link ClientManager} is provided,
+	 * because that component shares a single MQTT connection.
+	 * @param concurrency the number of clients used to partition topic subscriptions
+	 * @since 7.2
+	 */
+	public void setConcurrency(int concurrency) {
+		Assert.isTrue(concurrency >= 1, "'concurrency' must be at least 1");
+		Assert.state(!isRunning(), "Cannot change 'concurrency' while running.");
+		Assert.isTrue(this.clientManager == null || concurrency == 1,
+				"'concurrency' > 1 is not supported when a 'ClientManager' is provided.");
+		this.concurrency = concurrency;
+	}
+
+	/**
+	 * Return the configured number of MQTT clients used to partition topic subscriptions.
+	 * @return the concurrency
+	 * @since 7.2
+	 */
+	@ManagedAttribute
+	public int getConcurrency() {
+		return this.concurrency;
+	}
+
+	/**
+	 * Number of MQTT clients that will actually be started for the given topic filter count.
+	 * {@code concurrency == 1} always yields one client (and the original client id).
+	 * Otherwise the value is {@code min(concurrency, topicCount)}, but at least {@code 1}.
+	 * @param topicCount the number of distinct topic filters
+	 * @return the effective worker count
+	 * @since 7.2
+	 */
+	protected int resolveEffectiveConcurrency(int topicCount) {
+		if (this.concurrency == 1) {
+			return 1;
+		}
+		return Math.max(1, Math.min(this.concurrency, topicCount));
+	}
+
 	@Override
 	protected void onInit() {
 		super.onInit();
+		Assert.isTrue(this.clientManager == null || this.concurrency == 1,
+				"'concurrency' > 1 is not supported when a 'ClientManager' is provided.");
 		if (this.clientManager != null) {
 			this.clientManager.addCallback(this);
 			if (this.clientManager.isConnected()) {

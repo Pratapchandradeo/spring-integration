@@ -16,7 +16,12 @@
 
 package org.springframework.integration.mqtt.inbound;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Stream;
@@ -61,6 +66,7 @@ import org.springframework.util.Assert;
  * @author Artem Bilan
  * @author Artem Vozhdayenko
  * @author Glenn Renfro
+ * @author Pratap
  *
  * @since 4.0
  *
@@ -81,6 +87,8 @@ public class MqttPahoMessageDrivenChannelAdapter
 
 	@SuppressWarnings("NullAway.Init")
 	private volatile IMqttAsyncClient client;
+
+	private final List<SubscriptionWorker> workers = new ArrayList<>();
 
 	private volatile boolean readyToSubscribeOnStart;
 
@@ -176,7 +184,9 @@ public class MqttPahoMessageDrivenChannelAdapter
 		catch (Exception ex) {
 			if (getConnectionInfo().isAutomaticReconnect()) {
 				try {
-					this.client.reconnect();
+					for (SubscriptionWorker worker : this.workers) {
+						worker.reconnect();
+					}
 				}
 				catch (MqttException re) {
 					logger.error(re, "MQTT client failed to connect. Never happens.");
@@ -192,27 +202,31 @@ public class MqttPahoMessageDrivenChannelAdapter
 	private void connect() throws MqttException {
 		this.lock.lock();
 		try {
-			MqttConnectOptions connectionOptions = this.clientFactory.getConnectionOptions();
-			var clientManager = getClientManager();
-			if (clientManager == null) {
-				Assert.state(getUrl() != null || connectionOptions.getServerURIs() != null,
-						"If no 'url' provided, connectionOptions.getServerURIs() must not be null");
-				this.client = this.clientFactory.getAsyncClientInstance(getUrl(), getClientId());
-				this.client.setCallback(this);
-				this.client.connect(connectionOptions).waitForCompletion(getCompletionTimeout());
-				this.client.setManualAcks(isManualAcks());
+			if (this.workers.isEmpty()) {
+				createWorkers();
 			}
-			else {
-				IMqttAsyncClient theClient = clientManager.getClient();
-				Assert.state(theClient != null, "The 'client' must not be null, consider to start the 'clientManager'.");
-				this.client = theClient;
-				// In reality is never used since shared subscription is not supported with MQTT v3.
-				// Therefore, the client does not fail to handle messages via the provided listener in the 'subscribe'.
-				clientManager.addDefaultMessageHandler(this.defaultMessageHandler);
+			for (SubscriptionWorker worker : this.workers) {
+				worker.connect();
+			}
+			if (!this.workers.isEmpty()) {
+				this.client = this.workers.get(0).workerClient;
 			}
 		}
 		finally {
 			this.lock.unlock();
+		}
+	}
+
+	private void createWorkers() {
+		String[] topics = getTopic();
+		int[] qos = getQos();
+		int workerCount = resolveEffectiveConcurrency(topics.length);
+		for (int i = 0; i < workerCount; i++) {
+			String workerId = (workerCount == 1) ? getClientId() : getClientId() + "-" + i;
+			this.workers.add(new SubscriptionWorker(workerId));
+		}
+		for (int i = 0; i < topics.length; i++) {
+			this.workers.get(i % workerCount).assign(topics[i], qos[i]);
 		}
 	}
 
@@ -221,33 +235,11 @@ public class MqttPahoMessageDrivenChannelAdapter
 		this.lock.lock();
 		try {
 			this.readyToSubscribeOnStart = false;
-			try {
-				if (this.clientFactory.getConnectionOptions().isCleanSession()) {
-					this.client.unsubscribe(getTopic());
-					// Have to re-subscribe on next start if connection is not lost.
-					this.readyToSubscribeOnStart = true;
-
-				}
+			boolean resubscribeOnStart = false;
+			for (SubscriptionWorker worker : this.workers) {
+				resubscribeOnStart = worker.stop() || resubscribeOnStart;
 			}
-			catch (MqttException ex1) {
-				logger.error(ex1, "Exception while unsubscribing");
-			}
-
-			ClientManager<IMqttAsyncClient, MqttConnectOptions> clientManager = getClientManager();
-			if (clientManager != null) {
-				clientManager.removeDefaultMessageHandler(this.defaultMessageHandler);
-				return;
-			}
-
-			try {
-				this.client.disconnectForcibly(getQuiescentTimeout(), getDisconnectCompletionTimeout());
-				if (getConnectionInfo().isAutomaticReconnect()) {
-					MqttUtils.stopClientReconnectCycle(this.client);
-				}
-			}
-			catch (MqttException ex) {
-				logger.error(ex, "Exception while disconnecting");
-			}
+			this.readyToSubscribeOnStart = resubscribeOnStart;
 		}
 		finally {
 			this.lock.unlock();
@@ -257,13 +249,8 @@ public class MqttPahoMessageDrivenChannelAdapter
 	@Override
 	public void destroy() {
 		super.destroy();
-		if (getClientManager() == null) {
-			try {
-				this.client.close();
-			}
-			catch (MqttException e) {
-				logger.error(e, "Could not close client");
-			}
+		for (SubscriptionWorker worker : this.workers) {
+			worker.close();
 		}
 	}
 
@@ -272,13 +259,26 @@ public class MqttPahoMessageDrivenChannelAdapter
 		this.topicLock.lock();
 		try {
 			super.addTopic(topic, qos);
-			if (this.client != null && this.client.isConnected()) {
+			if (!this.workers.isEmpty()) {
+				SubscriptionWorker target = leastLoadedWorker();
+				target.assign(topic, qos);
+				if (target.isConnected()) {
+					target.subscribeOne(topic, qos);
+				}
+			}
+			else if (this.client != null && this.client.isConnected()) {
 				this.client.subscribe(topic, qos, this::messageArrived)
 						.waitForCompletion(getCompletionTimeout());
 			}
 		}
 		catch (MqttException e) {
 			super.removeTopic(topic);
+			if (!this.workers.isEmpty()) {
+				SubscriptionWorker owner = findOwner(topic);
+				if (owner != null) {
+					owner.unassign(topic);
+				}
+			}
 			throw new MessagingException("Failed to subscribe to topic " + topic, e);
 		}
 		finally {
@@ -290,7 +290,18 @@ public class MqttPahoMessageDrivenChannelAdapter
 	public void removeTopic(String... topic) {
 		this.topicLock.lock();
 		try {
-			if (this.client != null && this.client.isConnected()) {
+			if (!this.workers.isEmpty()) {
+				for (String name : topic) {
+					SubscriptionWorker owner = findOwner(name);
+					if (owner != null) {
+						if (owner.isConnected()) {
+							owner.unsubscribeOne(name);
+						}
+						owner.unassign(name);
+					}
+				}
+			}
+			else if (this.client != null && this.client.isConnected()) {
 				this.client.unsubscribe(topic).waitForCompletion(getCompletionTimeout());
 			}
 			super.removeTopic(topic);
@@ -303,48 +314,25 @@ public class MqttPahoMessageDrivenChannelAdapter
 		}
 	}
 
-	private void subscribe() {
-		this.topicLock.lock();
-		String[] topics = getTopic();
-		ApplicationEventPublisher applicationEventPublisher = getApplicationEventPublisher();
-		try {
-			if (topics.length > 0) {
-				int[] requestedQos = getQos();
-				IMqttMessageListener listener = this::messageArrived;
-				IMqttMessageListener[] listeners = Stream.of(topics)
-						.map(t -> listener)
-						.toArray(IMqttMessageListener[]::new);
-				IMqttToken subscribeToken = this.client.subscribe(topics, requestedQos, listeners);
-				subscribeToken.waitForCompletion(getCompletionTimeout());
-				int[] grantedQos = subscribeToken.getGrantedQos();
-				if (grantedQos.length == 1 && grantedQos[0] == 0x80) { // NOSONAR
-					throw new MqttException(MqttException.REASON_CODE_SUBSCRIBE_FAILED);
-				}
-				warnInvalidQosForSubscription(topics, requestedQos, grantedQos);
-			}
-		}
-		catch (MqttException ex) {
-			applicationEventPublisher.publishEvent(new MqttConnectionFailedEvent(this, ex));
-			logger.error(ex, () -> "Error subscribing to " + Arrays.toString(topics));
-		}
-		finally {
-			this.topicLock.unlock();
-		}
-		if (this.client.isConnected()) {
-			String message = "Connected and subscribed to " + Arrays.toString(topics);
-			logger.debug(message);
-			applicationEventPublisher.publishEvent(new MqttSubscribedEvent(this, message));
-		}
+	private SubscriptionWorker leastLoadedWorker() {
+		return this.workers.stream()
+				.min(Comparator.comparingInt(SubscriptionWorker::topicCount))
+				.orElseThrow();
 	}
 
-	private void warnInvalidQosForSubscription(String[] topics, int[] requestedQos, int[] grantedQos) {
-		for (int i = 0; i < requestedQos.length; i++) {
-			if (grantedQos[i] != requestedQos[i]) {
-				logger.warn(() -> "Granted QOS different to Requested QOS; topics: " + Arrays.toString(topics)
-						+ " requested: " + Arrays.toString(requestedQos)
-						+ " granted: " + Arrays.toString(grantedQos));
-				break;
+	private @Nullable SubscriptionWorker findOwner(String topic) {
+		for (SubscriptionWorker worker : this.workers) {
+			if (worker.owns(topic)) {
+				return worker;
 			}
+		}
+		return null;
+	}
+
+	private void subscribe() {
+		Assert.state(!this.workers.isEmpty(), "The MQTT client has not been connected yet.");
+		for (SubscriptionWorker worker : this.workers) {
+			worker.subscribe();
 		}
 	}
 
@@ -368,11 +356,15 @@ public class MqttPahoMessageDrivenChannelAdapter
 
 	@Override
 	public void messageArrived(String topic, MqttMessage mqttMessage) {
+		deliver(topic, mqttMessage, this.client);
+	}
+
+	private void deliver(String topic, MqttMessage mqttMessage, IMqttAsyncClient ackClient) {
 		AbstractIntegrationMessageBuilder<?> builder = toMessageBuilder(topic, mqttMessage);
 		if (builder != null) {
 			if (isManualAcks()) {
 				builder.setHeader(IntegrationMessageHeaderAccessor.ACKNOWLEDGMENT_CALLBACK,
-						new AcknowledgmentImpl(mqttMessage.getId(), mqttMessage.getQos(), this.client));
+						new AcknowledgmentImpl(mqttMessage.getId(), mqttMessage.getQos(), ackClient));
 			}
 			Message<?> message = builder.build();
 			try {
@@ -447,6 +439,203 @@ public class MqttPahoMessageDrivenChannelAdapter
 		}
 		logger.trace(() ->
 				"Arrived message on topic '" + topic + "' this channel adapter is not subscribed to. Ignoring...");
+	}
+
+	/**
+	 * A single Paho client session used to connect, subscribe, and deliver messages
+	 * for a partition of topic filters.
+	 */
+	private final class SubscriptionWorker implements MqttCallbackExtended {
+
+		private final String workerClientId;
+
+		private final Map<String, Integer> assignedTopics = new LinkedHashMap<>();
+
+		@SuppressWarnings("NullAway.Init")
+		private volatile IMqttAsyncClient workerClient;
+
+		SubscriptionWorker(String workerClientId) {
+			this.workerClientId = workerClientId;
+		}
+
+		void assign(String topic, int qos) {
+			this.assignedTopics.put(topic, qos);
+		}
+
+		void unassign(String topic) {
+			this.assignedTopics.remove(topic);
+		}
+
+		boolean owns(String topic) {
+			return this.assignedTopics.containsKey(topic);
+		}
+
+		int topicCount() {
+			return this.assignedTopics.size();
+		}
+
+		boolean isConnected() {
+			return this.workerClient != null && this.workerClient.isConnected();
+		}
+
+		void reconnect() throws MqttException {
+			this.workerClient.reconnect();
+		}
+
+		void subscribeOne(String topic, int qos) throws MqttException {
+			this.workerClient.subscribe(topic, qos, this::messageArrived)
+					.waitForCompletion(getCompletionTimeout());
+		}
+
+		void unsubscribeOne(String... topics) throws MqttException {
+			this.workerClient.unsubscribe(topics).waitForCompletion(getCompletionTimeout());
+		}
+
+		void connect() throws MqttException {
+			MqttConnectOptions connectionOptions =
+					MqttPahoMessageDrivenChannelAdapter.this.clientFactory.getConnectionOptions();
+			var clientManager = getClientManager();
+			if (clientManager == null) {
+				Assert.state(getUrl() != null || connectionOptions.getServerURIs() != null,
+						"If no 'url' provided, connectionOptions.getServerURIs() must not be null");
+				this.workerClient = MqttPahoMessageDrivenChannelAdapter.this.clientFactory
+						.getAsyncClientInstance(getUrl(), this.workerClientId);
+				this.workerClient.setCallback(this);
+				this.workerClient.connect(connectionOptions).waitForCompletion(getCompletionTimeout());
+				this.workerClient.setManualAcks(isManualAcks());
+			}
+			else {
+				IMqttAsyncClient theClient = clientManager.getClient();
+				Assert.state(theClient != null, "The 'client' must not be null, consider to start the 'clientManager'.");
+				this.workerClient = theClient;
+				// In reality is never used since shared subscription is not supported with MQTT v3.
+				// Therefore, the client does not fail to handle messages via the provided listener in the 'subscribe'.
+				clientManager.addDefaultMessageHandler(
+						MqttPahoMessageDrivenChannelAdapter.this.defaultMessageHandler);
+			}
+			MqttPahoMessageDrivenChannelAdapter.this.client = this.workerClient;
+		}
+
+		void subscribe() {
+			topicLock.lock();
+			String[] topics = this.assignedTopics.keySet().toArray(new String[0]);
+			int[] requestedQos = this.assignedTopics.values().stream().mapToInt(Integer::intValue).toArray();
+			ApplicationEventPublisher applicationEventPublisher = getApplicationEventPublisher();
+			try {
+				if (topics.length > 0) {
+					IMqttMessageListener listener = this::messageArrived;
+					IMqttMessageListener[] listeners = Stream.of(topics)
+							.map((t) -> listener)
+							.toArray(IMqttMessageListener[]::new);
+					IMqttToken subscribeToken = this.workerClient.subscribe(topics, requestedQos, listeners);
+					subscribeToken.waitForCompletion(getCompletionTimeout());
+					int[] grantedQos = subscribeToken.getGrantedQos();
+					if (grantedQos.length == 1 && grantedQos[0] == 0x80) { // NOSONAR
+						throw new MqttException(MqttException.REASON_CODE_SUBSCRIBE_FAILED);
+					}
+					warnInvalidQosForSubscription(topics, requestedQos, grantedQos);
+				}
+			}
+			catch (MqttException ex) {
+				applicationEventPublisher.publishEvent(
+						new MqttConnectionFailedEvent(MqttPahoMessageDrivenChannelAdapter.this, ex));
+				logger.error(ex, () -> "Error subscribing to " + Arrays.toString(topics));
+			}
+			finally {
+				topicLock.unlock();
+			}
+			if (this.workerClient.isConnected()) {
+				String message = "Connected and subscribed to " + Arrays.toString(topics);
+				logger.debug(message);
+				applicationEventPublisher.publishEvent(
+						new MqttSubscribedEvent(MqttPahoMessageDrivenChannelAdapter.this, message));
+			}
+		}
+
+		/**
+		 * @return {@code true} if subscriptions must be restored on the next start
+		 */
+		boolean stop() {
+			boolean resubscribeOnStart = false;
+			try {
+				if (MqttPahoMessageDrivenChannelAdapter.this.clientFactory.getConnectionOptions().isCleanSession()) {
+					String[] topics = this.assignedTopics.keySet().toArray(new String[0]);
+					if (topics.length > 0) {
+						this.workerClient.unsubscribe(topics);
+					}
+					// Have to re-subscribe on next start if connection is not lost.
+					resubscribeOnStart = true;
+				}
+			}
+			catch (MqttException ex1) {
+				logger.error(ex1, "Exception while unsubscribing");
+			}
+
+			ClientManager<IMqttAsyncClient, MqttConnectOptions> clientManager = getClientManager();
+			if (clientManager != null) {
+				clientManager.removeDefaultMessageHandler(
+						MqttPahoMessageDrivenChannelAdapter.this.defaultMessageHandler);
+				return resubscribeOnStart;
+			}
+
+			try {
+				this.workerClient.disconnectForcibly(getQuiescentTimeout(), getDisconnectCompletionTimeout());
+				if (getConnectionInfo().isAutomaticReconnect()) {
+					MqttUtils.stopClientReconnectCycle(this.workerClient);
+				}
+			}
+			catch (MqttException ex) {
+				logger.error(ex, "Exception while disconnecting");
+			}
+			return resubscribeOnStart;
+		}
+
+		void close() {
+			if (getClientManager() == null) {
+				try {
+					this.workerClient.close();
+				}
+				catch (MqttException ex) {
+					logger.error(ex, "Could not close client");
+				}
+			}
+		}
+
+		private void warnInvalidQosForSubscription(String[] topics, int[] requestedQos, int[] grantedQos) {
+			for (int i = 0; i < requestedQos.length; i++) {
+				if (grantedQos[i] != requestedQos[i]) {
+					logger.warn(() -> "Granted QOS different to Requested QOS; topics: " + Arrays.toString(topics)
+							+ " requested: " + Arrays.toString(requestedQos)
+							+ " granted: " + Arrays.toString(grantedQos));
+					break;
+				}
+			}
+		}
+
+		@Override
+		public void connectionLost(Throwable cause) {
+			MqttPahoMessageDrivenChannelAdapter.this.connectionLost(cause);
+		}
+
+		@Override
+		public void messageArrived(String topic, MqttMessage mqttMessage) {
+			deliver(topic, mqttMessage, this.workerClient);
+		}
+
+		@Override
+		public void deliveryComplete(IMqttDeliveryToken token) {
+		}
+
+		@Override
+		public void connectComplete(boolean reconnect, @Nullable String serverURI) {
+			if (isActive()) {
+				subscribe();
+			}
+			else {
+				MqttPahoMessageDrivenChannelAdapter.this.readyToSubscribeOnStart = true;
+			}
+		}
+
 	}
 
 	/**

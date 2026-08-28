@@ -59,6 +59,9 @@ public class MqttMessageDrivenChannelAdapterParserTests {
 	private MqttPahoMessageDrivenChannelAdapter twoTopicsSingleQosAdapter;
 
 	@Autowired
+	private MqttPahoMessageDrivenChannelAdapter concurrencyAdapter;
+
+	@Autowired
 	private MessageChannel out;
 
 	@Autowired
@@ -134,6 +137,13 @@ public class MqttMessageDrivenChannelAdapterParserTests {
 		assertThat(TestUtils.<Map<String, Integer>>getPropertyValue(twoTopicsSingleQosAdapter, "topics"))
 				.containsEntry("bar", 0)
 				.containsEntry("baz", 0);
+	}
+
+	@Test
+	public void testConcurrencyAttribute() {
+		assertThat(this.oneTopicAdapter.getConcurrency()).isEqualTo(1);
+		assertThat(this.concurrencyAdapter.getConcurrency()).isEqualTo(3);
+		assertThat(this.concurrencyAdapter.getTopic()).containsExactly("bar", "baz", "qux");
 	}
 
 }

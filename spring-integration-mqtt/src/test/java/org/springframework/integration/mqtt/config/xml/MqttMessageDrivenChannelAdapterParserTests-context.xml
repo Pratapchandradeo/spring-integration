@@ -60,6 +60,15 @@
 		send-timeout="123"
 		channel="out" />
 
+	<int-mqtt:message-driven-channel-adapter id="concurrencyAdapter"
+		auto-startup="false"
+		client-id="foo"
+		url="tcp://localhost:1883"
+		topics="bar, baz, qux"
+		concurrency="3"
+		client-factory="clientFactory"
+		channel="out" />
+
 	<int:channel id="out" />
 
 	<bean id="myConverter" class="org.springframework.integration.mqtt.support.DefaultPahoMessageConverter" />

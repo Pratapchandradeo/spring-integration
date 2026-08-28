@@ -88,6 +88,18 @@
 					</xsd:documentation>
 				</xsd:annotation>
 			</xsd:attribute>
+			<xsd:attribute name="concurrency" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation><![CDATA[
+						The number of MQTT clients used to partition topic subscriptions. Default 1
+						(a single client and the configured client-id). When greater than 1, distinct
+						topic filters are distributed across that many clients (or fewer, if there are
+						fewer topic filters). Additional client ids are formed as client-id-0, client-id-1,
+						and so on. Incompatible with a ClientManager (a shared single connection).
+					]]>
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
 		</xsd:complexType>
 	</xsd:element>
 

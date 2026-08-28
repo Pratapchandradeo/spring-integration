@@ -79,6 +79,7 @@ The following listing shows the available attributes:
     error-channel="errors"  <8>
     recovery-interval="10000"  <9>
     manual-acks="false" <10>
+    concurrency="1" <11>
     channel="out" />
 ----
 
@@ -103,6 +104,8 @@ The payload is a `MessagingException` that contains the failed message and cause
 It controls the interval at which the adapter attempts to reconnect after a failure.
 It defaults to `10000ms` (ten seconds).
 <10> The acknowledgment mode; set to true for manual acknowledgment.
+<11> Starting with version 7.2, the number of MQTT clients used to partition topic subscriptions.
+The default is `1` (a single client and the configured `client-id`).
 
 NOTE: Starting with version 4.1, you can omit the URL.
 Instead, you can provide the server URIs in the `serverURIs` property of the `DefaultMqttPahoClientFactory`.
@@ -114,6 +117,33 @@ These events can be received by a bean that implements `ApplicationListener`.
 
 Also, a new property called `recoveryInterval` controls the interval at which the adapter attempts to reconnect after a failure.
 It defaults to `10000ms` (ten seconds).
+
+[[mqtt-inbound-concurrency]]
+=== Inbound Concurrency
+
+Starting with version 7.2, `MqttPahoMessageDrivenChannelAdapter` can partition its topic filters across more than one Eclipse Paho client.
+
+The Eclipse Paho client delivers every message for a given connection on a single callback thread.
+When `concurrency` is `1` (the default), the adapter keeps that model and uses the configured `client-id` unchanged.
+
+When `concurrency` is greater than `1`, the adapter starts `min(concurrency, number of topic filters)` clients and assigns each distinct topic filter to exactly one of them.
+Additional client ids are `{clientId}-0`, `{clientId}-1`, and so on.
+The same topic filter is never subscribed on two clients, so the broker does not deliver duplicates.
+
+A single busy wildcard such as `sensors/#` cannot be sharded on MQTT v3; `concurrency` greater than `1` has no effect when there is only one topic filter.
+For processing concurrency on one topic, send the adapter output to an `ExecutorChannel`.
+`concurrency` greater than `1` is not supported together with a `ClientManager`.
+`setConcurrency(int)` cannot be called while the adapter is running.
+With `cleanSession=false`, each extra client is a separate persistent MQTT session.
+
+[source, java]
+----
+MqttPahoMessageDrivenChannelAdapter adapter =
+        new MqttPahoMessageDrivenChannelAdapter("tcp://localhost:1883", "si-mqtt",
+                "sensors/a", "sensors/b", "sensors/c");
+adapter.setConcurrency(3);
+adapter.setOutputChannel(mqttInputChannel());
+----
 
 [NOTE]
 ====
