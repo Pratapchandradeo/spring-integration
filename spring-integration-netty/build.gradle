@@ -1,0 +1,10 @@
+description = 'Spring Integration Netty Support'
+
+dependencies {
+	api project(':spring-integration-ip')
+	api 'io.projectreactor.netty:reactor-netty-core'
+}
+
+tasks.withType(JavaForkOptions) {
+	jvmArgs '-Dio.netty.leakDetection.level=paranoid'
+}

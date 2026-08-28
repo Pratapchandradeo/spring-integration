@@ -2,6 +2,10 @@
 = About Non-blocking I/O (NIO)
 
 Using NIO (see `using-nio` in xref:ip/endpoint-reference.adoc[IP Configuration Attributes]) avoids dedicating a thread to read from each socket.
+
+The `using-nio` option applies to TCP connection factories only.
+The UDP adapters in `spring-integration-ip` always use blocking `DatagramSocket` I/O.
+Non-blocking UDP support is provided by the separate xref:netty.adoc[Netty] module.
 For a small number of sockets, you are likely to find that not using NIO, together with an asynchronous hand-off (such as to a `QueueChannel`), performs as well as or better than using NIO.
 
 You should consider using NIO when handling a large number of connections.

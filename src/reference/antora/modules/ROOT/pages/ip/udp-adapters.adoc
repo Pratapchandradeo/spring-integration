@@ -3,6 +3,10 @@
 
 This section describes how to configure and use the UDP adapters.
 
+NOTE: These adapters use `java.net.DatagramSocket`.
+They do not support NIO or a shared event loop.
+For non-blocking Reactor Netty UDP support, see xref:netty.adoc[].
+
 [[outbound-udp-adapters-xml-configuration]]
 == Outbound UDP Adapters (XML Configuration)
 

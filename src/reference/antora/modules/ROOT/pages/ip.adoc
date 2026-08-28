@@ -3,6 +3,8 @@
 
 Spring Integration provides channel adapters for receiving and sending messages over internet protocols.
 Both UDP (User Datagram Protocol) and TCP (Transmission Control Protocol) adapters are provided.
+The UDP adapters in this module use blocking `java.net.DatagramSocket` I/O.
+For non-blocking Reactor Netty UDP adapters that can share event-loop resources, see xref:netty.adoc[].
 Each adapter provides for one-way communication over the underlying protocol.
 In addition, Spring Integration provides simple inbound and outbound TCP gateways.
 These are used when two-way communication is needed.

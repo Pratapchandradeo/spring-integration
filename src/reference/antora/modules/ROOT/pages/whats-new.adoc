@@ -17,6 +17,12 @@ Java 17 is still the baseline, but Java 25 is supported.
 [[x7.2-new-components]]
 === New Components
 
+[[x7.2-netty]]
+==== Netty Support
+
+The new `spring-integration-netty` module provides non-blocking unicast UDP channel adapters based on Reactor Netty.
+See xref:netty.adoc[] for more information.
+
 [[x7.2-general-changes]]
 === General Changes
 

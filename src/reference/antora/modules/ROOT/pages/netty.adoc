@@ -1,0 +1,147 @@
+[[netty]]
+= Netty Support
+
+Starting with version 7.2, Spring Integration provides a dedicated `spring-integration-netty` module for non-blocking UDP communication based on https://projectreactor.io/docs/netty/release/reference/index.html[Reactor Netty].
+
+This module is separate from `spring-integration-ip`.
+The existing IP UDP adapters continue to use blocking `java.net.DatagramSocket` calls.
+The Netty adapters use Reactor Netty `UdpServer` and `UdpClient` so that several endpoints can share the same event-loop resources.
+
+This dependency is required for the project:
+
+[tabs]
+======
+Maven::
++
+[source, xml, subs="normal", role="primary"]
+----
+<dependency>
+    <groupId>org.springframework.integration</groupId>
+    <artifactId>spring-integration-netty</artifactId>
+    <version>{project-version}</version>
+</dependency>
+----
+
+Gradle::
++
+[source, groovy, subs="normal", role="secondary"]
+----
+implementation "org.springframework.integration:spring-integration-netty:{project-version}"
+----
+======
+
+The first version of the module supports unicast UDP only.
+The following features are not implemented yet:
+
+* TCP adapters and gateways
+* UDP request/reply gateways
+* Application-level UDP acknowledgments
+* The existing four-byte `lengthCheck` protocol
+* Multicast
+* Dynamic per-message destinations
+* XML namespace support
+
+[[netty-udp-inbound]]
+== UDP Inbound Channel Adapter
+
+The `NettyUdpMessageProducer` binds a Reactor Netty `UdpServer` and publishes each received datagram as a Spring Integration message.
+
+The default payload is a `byte[]` copy of the datagram.
+The original Netty `ByteBuf` is not passed downstream.
+The following `IpHeaders` are populated when the sender address is available:
+
+* `IpHeaders.HOSTNAME`
+* `IpHeaders.IP_ADDRESS`
+* `IpHeaders.PORT`
+* `IpHeaders.PACKET_ADDRESS`
+* `IpHeaders.LOCAL_ADDRESS`
+
+Reverse DNS lookup is disabled by default.
+
+The adapter owns the bound Reactor Netty `Connection`.
+It does not dispose application-supplied `LoopResources`.
+If the downstream channel may block, dispatch is scheduled off the Netty event-loop thread.
+
+The following example binds an inbound adapter to an ephemeral port:
+
+[source, java]
+----
+@Bean
+LoopResources udpLoopResources() {
+    return LoopResources.create("integration-udp", 2, true);
+}
+
+@Bean
+IntegrationFlow udpInboundFlow(LoopResources udpLoopResources) {
+    UdpServer server =
+            UdpServer.create()
+                    .host("0.0.0.0")
+                    .port(0)
+                    .runOn(udpLoopResources);
+    return IntegrationFlow
+            .from(NettyUdp.inboundAdapter(server).id("udpIn"))
+            .handle(message -> {
+                byte[] payload = (byte[]) message.getPayload();
+                // Process the datagram.
+            })
+            .get();
+}
+----
+
+After start, `NettyUdpMessageProducer.getBoundPort()` returns the actual listening port.
+
+A convenience factory that only needs a host and port is also available: `NettyUdp.inboundAdapter("0.0.0.0", 9000)`.
+
+UDP has no application-level backpressure.
+If the consumer is slower than the sender, datagrams can be dropped by the operating system.
+
+[[netty-udp-outbound]]
+== UDP Outbound Channel Adapter
+
+The `NettyUdpMessageHandler` is a reactive message handler backed by a connected Reactor Netty `UdpClient`.
+One UDP channel is created when the handler starts and is reused for subsequent sends.
+The handler completes only after the Netty write completes.
+
+Supported payloads are `byte[]` and `String` (UTF-8).
+A custom `OutboundMessageMapper<byte[]>` can be provided.
+
+The following example sends datagrams to a configured destination:
+
+[source, java]
+----
+@Bean
+IntegrationFlow udpOutboundFlow(LoopResources udpLoopResources) {
+    UdpClient client =
+            UdpClient.create()
+                    .host("127.0.0.1")
+                    .port(9000)
+                    .runOn(udpLoopResources);
+    return IntegrationFlow
+            .from("udpOutboundRequests")
+            .handle(NettyUdp.outboundAdapter(client))
+            .get();
+}
+----
+
+The first version connects to a single destination.
+Per-message destination expressions are not supported yet.
+
+[[netty-udp-resources]]
+== Shared Event Loops
+
+Multiple inbound and outbound adapters can use the same `LoopResources`.
+The application owns those resources and must dispose them when the application context stops.
+
+Reactor Netty also provides default shared UDP event-loop resources, so a custom `LoopResources` is optional.
+
+Native transports, channel options, wire logging, and Reactor Netty metrics remain available through the supplied `UdpServer` and `UdpClient`.
+If UDP metrics are enabled, applications that receive packets from many remote addresses should configure a Micrometer tag limit.
+Reactor Netty UDP metrics can include a `remote.address` tag.
+
+[[netty-udp-errors]]
+== Error Handling and Interoperability
+
+Inbound mapping failures are sent to the configured error channel when one is available.
+
+The Netty adapters send and receive ordinary UDP datagrams.
+They are interoperable with the existing `spring-integration-ip` UDP adapters when those adapters do not enable `check-length` or application-level acknowledgments.
