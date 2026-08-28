@@ -61,6 +61,12 @@ public class IntegrationMessageHeaderAccessor extends MessageHeaderAccessor {
 
 	public static final String ROUTING_SLIP = "routingSlip";
 
+	/**
+	 * Identifier of the saga this message participates in.
+	 * @since 7.2
+	 */
+	public static final String SAGA_ID = "sagaId";
+
 	public static final String DUPLICATE_MESSAGE = "duplicateMessage";
 
 	public static final String CLOSEABLE_RESOURCE = "closeableResource";
@@ -120,6 +126,16 @@ public class IntegrationMessageHeaderAccessor extends MessageHeaderAccessor {
 
 	public @Nullable Object getCorrelationId() {
 		return getHeader(CORRELATION_ID);
+	}
+
+	/**
+	 * Return the saga identifier header, if present.
+	 * @return the saga id.
+	 * @since 7.2
+	 */
+	public @Nullable String getSagaId() {
+		Object sagaId = getHeader(SAGA_ID);
+		return sagaId != null ? sagaId.toString() : null;
 	}
 
 	public int getSequenceNumber() {

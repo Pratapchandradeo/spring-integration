@@ -44,6 +44,7 @@ import org.springframework.integration.dsl.PublishSubscribeSpec
 import org.springframework.integration.dsl.RecipientListRouterSpec
 import org.springframework.integration.dsl.ResequencerSpec
 import org.springframework.integration.dsl.RouterSpec
+import org.springframework.integration.dsl.SagaSpec
 import org.springframework.integration.dsl.ScatterGatherSpec
 import org.springframework.integration.dsl.SplitterSpec
 import org.springframework.integration.dsl.TransformerEndpointSpec
@@ -1022,6 +1023,37 @@ class GroovyIntegrationFlowDefinition {
 													Closure<?> barrierConfigurer = null) {
 
 		this.delegate.barrier timeout, createConfigurerIfAny(barrierConfigurer)
+		this
+	}
+
+	/**
+	 * Populate a {@link org.springframework.integration.saga.SagaMessageHandler}
+	 * with options from {@link SagaSpec}.
+	 * @param sagaConfigurer the {@link Consumer} to configure the saga handler.
+	 */
+	GroovyIntegrationFlowDefinition saga(
+			@DelegatesTo(value = SagaSpec, strategy = Closure.DELEGATE_FIRST)
+			@ClosureParams(value = SimpleType.class,
+					options = 'org.springframework.integration.dsl.SagaSpec')
+					Closure<?> sagaConfigurer = null) {
+
+		this.delegate.saga createConfigurerIfAny(sagaConfigurer)
+		this
+	}
+
+	/**
+	 * Complete the saga identified by the inbound {@code sagaId} header.
+	 */
+	GroovyIntegrationFlowDefinition sagaComplete() {
+		this.delegate.sagaComplete()
+		this
+	}
+
+	/**
+	 * Compensate the saga identified by the inbound {@code sagaId} header.
+	 */
+	GroovyIntegrationFlowDefinition sagaCompensate() {
+		this.delegate.sagaCompensate()
 		this
 	}
 

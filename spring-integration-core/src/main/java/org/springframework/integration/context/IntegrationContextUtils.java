@@ -107,6 +107,12 @@ public abstract class IntegrationContextUtils {
 	public static final String APPLICATION_RUNNING_CONTROLLER_BEAN_NAME = "applicationRunningController";
 
 	/**
+	 * The default {@link org.springframework.integration.saga.SagaService} bean name.
+	 * @since 7.2
+	 */
+	public static final String SAGA_SERVICE_BEAN_NAME = "sagaService";
+
+	/**
 	 * The default timeout for blocking operations like send and receive messages.
 	 * @since 6.1
 	 */

@@ -86,6 +86,7 @@ public class IntegrationNamespaceHandler extends AbstractIntegrationNamespaceHan
 		registerBeanDefinitionParser("idempotent-receiver", new IdempotentReceiverInterceptorParser());
 		registerBeanDefinitionParser("management", new IntegrationManagementParser());
 		registerBeanDefinitionParser("barrier", new BarrierParser());
+		registerBeanDefinitionParser("saga", new SagaParser());
 	}
 
 }

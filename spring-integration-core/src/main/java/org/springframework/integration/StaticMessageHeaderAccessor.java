@@ -78,6 +78,18 @@ public final class StaticMessageHeaderAccessor {
 		return message.getHeaders().get(IntegrationMessageHeaderAccessor.EXPIRATION_DATE, Long.class);
 	}
 
+	/**
+	 * Return the saga identifier header, if present.
+	 * @param message the message.
+	 * @return the saga id.
+	 * @since 7.2
+	 */
+	@Nullable
+	public static String getSagaId(Message<?> message) {
+		Object sagaId = message.getHeaders().get(IntegrationMessageHeaderAccessor.SAGA_ID);
+		return sagaId != null ? sagaId.toString() : null;
+	}
+
 	public static int getSequenceNumber(Message<?> message) {
 		Number sequenceNumber = message.getHeaders().get(IntegrationMessageHeaderAccessor.SEQUENCE_NUMBER,
 				Number.class);

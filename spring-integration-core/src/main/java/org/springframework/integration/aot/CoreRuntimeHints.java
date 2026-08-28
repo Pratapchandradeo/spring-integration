@@ -57,6 +57,9 @@ import org.springframework.integration.history.MessageHistory;
 import org.springframework.integration.json.JsonPathUtils;
 import org.springframework.integration.message.AdviceMessage;
 import org.springframework.integration.routingslip.ExpressionEvaluatingRoutingSlipRouteStrategy;
+import org.springframework.integration.saga.SagaContext;
+import org.springframework.integration.saga.SagaStatus;
+import org.springframework.integration.saga.SagaStep;
 import org.springframework.integration.store.MessageGroupMetadata;
 import org.springframework.integration.store.MessageHolder;
 import org.springframework.integration.store.MessageMetadata;
@@ -152,7 +155,10 @@ class CoreRuntimeHints implements RuntimeHintsRegistrar {
 						MessageMetadata.class,
 						MessageHistory.class,
 						MessageHistory.Entry.class,
-						DelayHandler.DelayedMessageWrapper.class)
+						DelayHandler.DelayedMessageWrapper.class,
+						SagaContext.class,
+						SagaStep.class,
+						SagaStatus.class)
 				.forEach(serializationHints::registerType);
 
 		ProxyHints proxyHints = hints.proxies();

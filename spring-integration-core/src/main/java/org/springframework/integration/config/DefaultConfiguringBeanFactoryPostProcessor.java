@@ -49,6 +49,7 @@ import org.springframework.integration.context.IntegrationProperties;
 import org.springframework.integration.handler.LoggingHandler;
 import org.springframework.integration.handler.support.IntegrationMessageHandlerMethodFactory;
 import org.springframework.integration.json.JsonPathUtils;
+import org.springframework.integration.saga.InMemorySagaService;
 import org.springframework.integration.support.DefaultMessageBuilderFactory;
 import org.springframework.integration.support.SmartLifecycleRoleController;
 import org.springframework.integration.support.channel.BeanFactoryChannelResolver;
@@ -134,6 +135,7 @@ public class DefaultConfiguringBeanFactoryPostProcessor implements BeanDefinitio
 		registerIntegrationConfigurationReport();
 		registerControlBusCommandRegistry();
 		registerApplicationRunningController();
+		registerSagaService();
 	}
 
 	@Override
@@ -466,6 +468,17 @@ public class DefaultConfiguringBeanFactoryPostProcessor implements BeanDefinitio
 
 			this.registry.registerBeanDefinition(IntegrationContextUtils.APPLICATION_RUNNING_CONTROLLER_BEAN_NAME,
 					builder.getBeanDefinition());
+		}
+	}
+
+	/**
+	 * Register a default in-memory {@link org.springframework.integration.saga.SagaService}
+	 * if the application context does not already define one.
+	 */
+	private void registerSagaService() {
+		if (!this.beanFactory.containsBean(IntegrationContextUtils.SAGA_SERVICE_BEAN_NAME)) {
+			this.registry.registerBeanDefinition(IntegrationContextUtils.SAGA_SERVICE_BEAN_NAME,
+					new RootBeanDefinition(InMemorySagaService.class));
 		}
 	}
 

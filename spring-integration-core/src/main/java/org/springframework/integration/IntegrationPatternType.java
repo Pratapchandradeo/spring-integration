@@ -81,6 +81,8 @@ public enum IntegrationPatternType { // NOSONAR Initialization circularity is us
 
 	scatter_gather(IntegrationPatternCategory.message_routing),
 
+	saga(IntegrationPatternCategory.message_routing),
+
 	delayer(IntegrationPatternCategory.message_routing),
 
 	control_bus(IntegrationPatternCategory.system_management),
@@ -131,6 +133,7 @@ public enum IntegrationPatternType { // NOSONAR Initialization circularity is us
 				barrier,
 				chain,
 				scatter_gather,
+				saga,
 				delayer,
 				router,
 				recipient_list_router),

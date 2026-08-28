@@ -164,6 +164,7 @@ Such a `Mono` is handled then according to the xref:reactive-streams.adoc#reacti
 Since Scatter-Gather is a multi-request-reply component, error handling has some extra complexity.
 In some cases, it is better to just catch and ignore downstream exceptions if the `ReleaseStrategy` allows the process to finish with fewer replies than requests.
 In other cases something like a "`compensation message`" should be considered for returning from sub-flow, when an error happens.
+That payload is not the same as saga compensation; see xref:saga.adoc[] for the compensating Saga EIP.
 
 Every async sub-flow should be configured with a `errorChannel` header for the proper error message sending from the `MessagePublishingErrorHandler`.
 Otherwise, an error will be sent to the global `errorChannel` with the common error handling logic.

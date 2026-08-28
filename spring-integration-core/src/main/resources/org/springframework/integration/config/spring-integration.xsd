@@ -1841,6 +1841,83 @@
 		</xsd:complexType>
 	</xsd:element>
 
+	<xsd:element name="saga">
+		<xsd:annotation>
+			<xsd:documentation>
+				Defines a Consumer Endpoint for the
+				'org.springframework.integration.saga.SagaMessageHandler'
+				that starts or joins a compensating saga and populates the sagaId header.
+			</xsd:documentation>
+		</xsd:annotation>
+		<xsd:complexType>
+			<xsd:choice minOccurs="0" maxOccurs="2">
+				<xsd:element name="transactional" type="transactionalType" minOccurs="0" maxOccurs="1"/>
+				<xsd:element name="request-handler-advice-chain" type="handlerAdviceChainType" minOccurs="0"/>
+				<xsd:element ref="poller"/>
+			</xsd:choice>
+			<xsd:attributeGroup ref="inputOutputChannelGroup"/>
+			<xsd:attribute name="id" type="xsd:string"/>
+			<xsd:attribute name="propagation" type="xsd:string" default="REQUIRED">
+				<xsd:annotation>
+					<xsd:documentation>
+						Saga propagation mode: REQUIRED, REQUIRES_NEW, MANDATORY, SUPPORTS, NOT_SUPPORTED, NEVER.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="completion-mode" type="xsd:string" default="AUTO">
+				<xsd:annotation>
+					<xsd:documentation>
+						How the saga is completed: AUTO or MANUAL. The saga handler itself does not
+						auto-complete; AUTO is used by saga request-handler advice.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="timeout" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation>
+						The time in milliseconds after which a still-pending saga is compensated.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="compensation-channel" type="xsd:string">
+				<xsd:annotation>
+					<xsd:appinfo>
+						<tool:annotation kind="ref">
+							<tool:expected-type type="org.springframework.messaging.MessageChannel"/>
+						</tool:annotation>
+					</xsd:appinfo>
+					<xsd:documentation>
+						The channel to which a compensation message is sent if the saga is compensated.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="completion-channel" type="xsd:string">
+				<xsd:annotation>
+					<xsd:appinfo>
+						<tool:annotation kind="ref">
+							<tool:expected-type type="org.springframework.messaging.MessageChannel"/>
+						</tool:annotation>
+					</xsd:appinfo>
+					<xsd:documentation>
+						The channel to which a completion message is sent if the saga completes successfully.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="saga-service" type="xsd:string">
+				<xsd:annotation>
+					<xsd:appinfo>
+						<tool:annotation kind="ref">
+							<tool:expected-type type="org.springframework.integration.saga.SagaService"/>
+						</tool:annotation>
+					</xsd:appinfo>
+					<xsd:documentation>
+						A reference to a SagaService bean. Defaults to the 'sagaService' bean.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+		</xsd:complexType>
+	</xsd:element>
+
 	<xsd:element name="bridge">
 		<xsd:annotation>
 			<xsd:documentation>

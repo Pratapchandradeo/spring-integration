@@ -72,6 +72,8 @@ import org.springframework.integration.router.ErrorMessageExceptionTypeRouter;
 import org.springframework.integration.router.ExpressionEvaluatingRouter;
 import org.springframework.integration.router.MethodInvokingRouter;
 import org.springframework.integration.router.RecipientListRouter;
+import org.springframework.integration.saga.SagaAction;
+import org.springframework.integration.saga.SagaActionMessageHandler;
 import org.springframework.integration.scattergather.ScatterGatherHandler;
 import org.springframework.integration.splitter.AbstractMessageSplitter;
 import org.springframework.integration.splitter.DefaultMessageSplitter;
@@ -2382,6 +2384,46 @@ public abstract class BaseIntegrationFlowDefinition<B extends BaseIntegrationFlo
 	 */
 	public B barrier(long timeout, @Nullable Consumer<BarrierSpec> barrierConfigurer) {
 		return register(new BarrierSpec(timeout), barrierConfigurer);
+	}
+
+	/**
+	 * Populate a {@link org.springframework.integration.saga.SagaMessageHandler}
+	 * with default options.
+	 * @return the current {@link BaseIntegrationFlowDefinition}.
+	 * @since 7.2
+	 */
+	public B saga() {
+		return saga(null);
+	}
+
+	/**
+	 * Populate a {@link org.springframework.integration.saga.SagaMessageHandler}
+	 * with options from {@link SagaSpec}.
+	 * @param sagaConfigurer the {@link Consumer} to configure the saga handler.
+	 * Can be {@code null}.
+	 * @return the current {@link BaseIntegrationFlowDefinition}.
+	 * @since 7.2
+	 */
+	public B saga(@Nullable Consumer<SagaSpec> sagaConfigurer) {
+		return register(new SagaSpec(), sagaConfigurer);
+	}
+
+	/**
+	 * Complete the saga identified by the inbound {@code sagaId} header.
+	 * @return the current {@link BaseIntegrationFlowDefinition}.
+	 * @since 7.2
+	 */
+	public B sagaComplete() {
+		return handle(new SagaActionMessageHandler(SagaAction.COMPLETE));
+	}
+
+	/**
+	 * Compensate the saga identified by the inbound {@code sagaId} header.
+	 * @return the current {@link BaseIntegrationFlowDefinition}.
+	 * @since 7.2
+	 */
+	public B sagaCompensate() {
+		return handle(new SagaActionMessageHandler(SagaAction.COMPENSATE));
 	}
 
 	/**

@@ -1049,6 +1049,28 @@ class KotlinIntegrationFlowDefinition(@PublishedApi internal val delegate: Integ
 	}
 
 	/**
+	 * Populate a [org.springframework.integration.saga.SagaMessageHandler]
+	 * with options from [SagaSpec].
+	 */
+	fun saga(sagaConfigurer: SagaSpec.() -> Unit = {}) {
+		this.delegate.saga(Consumer(sagaConfigurer))
+	}
+
+	/**
+	 * Complete the saga identified by the inbound `sagaId` header.
+	 */
+	fun sagaComplete() {
+		this.delegate.sagaComplete()
+	}
+
+	/**
+	 * Compensate the saga identified by the inbound `sagaId` header.
+	 */
+	fun sagaCompensate() {
+		this.delegate.sagaCompensate()
+	}
+
+	/**
 	 * Populate a [ServiceActivatingHandler] instance to perform [MessageTriggerAction]
 	 * and endpoint options from [GenericEndpointSpec].
 	 */

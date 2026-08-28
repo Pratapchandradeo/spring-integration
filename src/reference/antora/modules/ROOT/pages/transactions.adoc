@@ -2,6 +2,8 @@
 = Transaction Support
 
 This chapter covers Spring Integration's support for transactions.
+These hooks participate in local Spring `PlatformTransactionManager` transactions.
+They do not implement a distributed compensating saga; see xref:saga.adoc[] for that pattern.
 It covers the following topics:
 
 * xref:transactions.adoc#understanding-transaction[Understanding Transactions in Message flows]

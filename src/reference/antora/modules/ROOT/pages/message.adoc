@@ -200,6 +200,13 @@ ROUTING_SLIP
 | java.util.
 Map<List<Object>, Integer>
 | See xref:router/routing-slip.adoc[Routing Slip].
+
+| IntegrationMessageHeaderAccessor.
+SAGA_ID
+| java.lang.
+String
+| Identifies the compensating saga this message participates in.
+See xref:saga.adoc[].
 |===
 
 [[message-id-generation]]

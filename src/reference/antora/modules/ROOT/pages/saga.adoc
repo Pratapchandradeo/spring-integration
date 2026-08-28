@@ -1,0 +1,98 @@
+[[saga]]
+= Saga
+
+Starting with version 7.2, Spring Integration provides a compensating https://microservices.io/patterns/data/saga.html[Saga] EIP.
+A saga coordinates a series of related actions that must either all complete or have already-completed actions compensated.
+Unlike local Spring transactions (see xref:transactions.adoc[]), a saga does not hold XA locks; consistency is guaranteed only when the saga finishes.
+
+This component is a compensating coordinator.
+It is not a process manager.
+For long-running, out-of-order conversation routing, see xref:router/process-manager.adoc[].
+
+[[saga-overview]]
+== Overview
+
+A saga instance is identified by the `sagaId` message header (`IntegrationMessageHeaderAccessor.SAGA_ID`).
+The `SagaService` coordinator stores instance state.
+By default, an in-memory `InMemorySagaService` bean named `sagaService` is registered.
+That implementation is not crash-safe and is not cluster-safe.
+
+Participants:
+
+* `SagaMessageHandler` (`<int:saga/>`, `.saga()`) starts or joins a saga and optionally registers compensation/completion channels.
+* `SagaRequestHandlerAdvice` wraps a business handler so a successful initiating call can auto-complete and a failure can compensate.
+* `SagaActionMessageHandler` (`.sagaComplete()` / `.sagaCompensate()`) finishes a saga explicitly.
+
+[[saga-propagation]]
+== Propagation
+
+`SagaPropagation` follows the same names as transaction propagation:
+
+* `REQUIRED` (default) -- join an existing saga or start a new one
+* `REQUIRES_NEW` -- always start a child saga
+* `MANDATORY` -- fail if no saga is present
+* `SUPPORTS` -- join if present, otherwise run without a saga
+* `NOT_SUPPORTED` -- run without a saga
+* `NEVER` -- fail if a saga is present
+
+[[saga-completion]]
+== Completion
+
+`SagaCompletionMode.AUTO` (used by `SagaRequestHandlerAdvice`) completes the saga when the handler that *started* it returns successfully, or compensates if that handler throws.
+`MANUAL` requires `.sagaComplete()`, `.sagaCompensate()`, or `SagaOperations`.
+
+`SagaMessageHandler` itself never auto-completes.
+Use it at the start of a flow to establish the `sagaId`, then finish with advice or an explicit action.
+
+Compensation messages are sent to each registered compensation channel in reverse registration order.
+A compensation failure marks the saga `FAILED`.
+
+A timeout, when configured, compensates a still-pending saga.
+
+[[saga-java]]
+== Java DSL
+
+[source, java]
+----
+@Bean
+public IntegrationFlow buyFlow() {
+    return IntegrationFlow.from("buy")
+            .saga(s -> s.propagation(SagaPropagation.REQUIRED)
+                    .compensation("cancelBuy")
+                    .timeout(Duration.ofSeconds(30)))
+            .handle(orderService, "reserve",
+                    e -> e.advice(orderSagaAdvice()))
+            .handle(creditService, "take",
+                    e -> e.advice(creditSagaAdvice()))
+            .sagaComplete()
+            .get();
+}
+
+@Bean
+public SagaRequestHandlerAdvice orderSagaAdvice() {
+    return new SagaRequestHandlerAdvice()
+            .setPropagation(SagaPropagation.MANDATORY)
+            .setCompensationChannelName("cancelOrder")
+            .setCompletionMode(SagaCompletionMode.MANUAL);
+}
+----
+
+[[saga-xml]]
+== XML
+
+[source, xml]
+----
+<int:saga id="newOrderSaga"
+          input-channel="newOrder"
+          output-channel="afterOrder"
+          propagation="MANDATORY"
+          compensation-channel="cancelOrder"
+          timeout="30000"
+          saga-service="sagaService"/>
+----
+
+[[saga-limitations]]
+== Limitations
+
+The default `InMemorySagaService` keeps state only in the current JVM.
+A custom `SagaService` can persist `SagaContext` (for example with a `ConcurrentMetadataStore`) if crash recovery is required.

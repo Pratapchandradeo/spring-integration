@@ -32,6 +32,7 @@
 ** xref:chain.adoc[]
 ** xref:scatter-gather.adoc[]
 ** xref:barrier.adoc[]
+** xref:saga.adoc[]
 * xref:message-transformation.adoc[]
 ** xref:transformer.adoc[]
 ** xref:content-enrichment.adoc[]

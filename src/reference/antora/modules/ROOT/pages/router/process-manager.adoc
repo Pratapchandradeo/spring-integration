@@ -2,6 +2,8 @@
 = Process Manager Enterprise Integration Pattern
 
 Enterprise integration patterns include the https://www.enterpriseintegrationpatterns.com/ProcessManager.html[process manager] pattern.
+A process manager dynamically chooses the next channel for a long-running conversation.
+It is not a compensating saga; for that pattern, see xref:saga.adoc[].
 You can now easily implement this pattern by using custom process manager logic encapsulated in a `RoutingSlipRouteStrategy` within the routing slip.
 In addition to a bean name, the `RoutingSlipRouteStrategy` can return any `MessageChannel` object, and there is no requirement that this `MessageChannel` instance be a bean in the application context.
 This way, we can provide powerful dynamic routing logic when there is no way to predict which channel should be used.

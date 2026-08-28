@@ -17,6 +17,12 @@ Java 17 is still the baseline, but Java 25 is supported.
 [[x7.2-new-components]]
 === New Components
 
+[[x7.2-saga]]
+==== Saga EIP
+
+A compensating Saga EIP is available in core (`SagaMessageHandler`, `SagaRequestHandlerAdvice`, Java/Kotlin/Groovy DSL, and `<int:saga/>`).
+See xref:saga.adoc[] for more information.
+
 [[x7.2-general-changes]]
 === General Changes
 
