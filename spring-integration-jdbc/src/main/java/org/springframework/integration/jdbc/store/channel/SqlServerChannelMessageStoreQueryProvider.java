@@ -22,6 +22,7 @@ package org.springframework.integration.jdbc.store.channel;
  * @author Sundara Balaji
  * @author Adama Sorho
  * @author Artem Bilan
+ * @author Pratap
  *
  * @since 5.1
  */
@@ -62,8 +63,9 @@ public class SqlServerChannelMessageStoreQueryProvider implements ChannelMessage
 					CREATED_DATE,
 					MESSAGE_PRIORITY,
 					MESSAGE_SEQUENCE,
-					MESSAGE_CONTENT)
-				values (?, ?, ?, ?, ?,(NEXT VALUE FOR %PREFIX%MESSAGE_SEQ), ?)
+					MESSAGE_CONTENT,
+					GROUP_ID)
+				values (?, ?, ?, ?, ?,(NEXT VALUE FOR %PREFIX%MESSAGE_SEQ), ?, ?)
 				""";
 	}
 

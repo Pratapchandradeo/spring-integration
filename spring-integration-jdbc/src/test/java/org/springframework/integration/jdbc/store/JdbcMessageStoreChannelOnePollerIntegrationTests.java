@@ -21,6 +21,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.integration.channel.QueueChannel;
 import org.springframework.integration.endpoint.AbstractEndpoint;
 import org.springframework.integration.store.MessageGroup;
+import org.springframework.integration.util.UUIDConverter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.support.GenericMessage;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -44,6 +48,7 @@ import static org.assertj.core.api.Assertions.fail;
  * @author Dave Syer
  * @author Gary Russell
  * @author Artem Bilan
+ * @author Pratap
  */
 @SpringJUnitConfig
 @DirtiesContext // close at the end after class
@@ -60,6 +65,9 @@ public class JdbcMessageStoreChannelOnePollerIntegrationTests {
 	private Object storeLock;
 
 	@Autowired
+	private DataSource dataSource;
+
+	@Autowired
 	private JdbcMessageStore messageStore;
 
 	@Autowired
@@ -74,6 +82,7 @@ public class JdbcMessageStoreChannelOnePollerIntegrationTests {
 		for (MessageGroup group : this.messageStore) {
 			this.messageStore.removeMessageGroup(group.getGroupId());
 		}
+		this.serviceRelay.start();
 	}
 
 	@AfterEach
@@ -153,6 +162,22 @@ public class JdbcMessageStoreChannelOnePollerIntegrationTests {
 		// If the poll blocks in the RDBMS there is no way for the queue to respect the timeout
 		assertThat(stopWatch.getTotalTimeMillis() < 10000).as("Timed out waiting for receive").isTrue();
 
+	}
+
+	@Test
+	public void testMessageStoreAttributePersistsStoreAndChannelNameAsGroupId() {
+		this.serviceRelay.stop();
+		this.relay.send(new GenericMessage<>("foo"));
+
+		String groupId = "messageStore:relay";
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_MESSAGE_GROUP where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, "DEFAULT")).isEqualTo(groupId);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId);
+		assertThat(this.messageStore.getMessageGroup(groupId).size()).isEqualTo(1);
 	}
 
 	public static class Service {

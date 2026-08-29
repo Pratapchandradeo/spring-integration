@@ -78,6 +78,9 @@ import org.springframework.util.StringUtils;
  * under {@code org/springframework/integration/jdbc/schema-*.sql},
  * where {@code *} denotes the target database type.
  * <p>
+ * Channel lookups use a UUID {@code GROUP_KEY} produced by {@link UUIDConverter}.
+ * The original channel / group id is also persisted in {@code GROUP_ID}.
+ * <p>
  * This class implements {@link SmartLifecycle} and calls {@link #getMessageGroupCount()}
  * on {@link #start()} to check if required table is present in DB.
  * The application context will fail to start if the table is not present.
@@ -91,6 +94,7 @@ import org.springframework.util.StringUtils;
  * @author Johannes Edmeier
  * @author Ngoc Nhan
  * @author Yoobin Yoon
+ * @author Pratap
  *
  * @since 2.2
  */
@@ -456,7 +460,8 @@ public class JdbcChannelMessageStore implements PriorityCapableChannelMessageSto
 	/**
 	 * Store a message in the database. The groupId identifies the channel for which
 	 * the message is to be stored.
-	 * Keep in mind that the actual groupId (Channel Identifier) is converted to a String-based UUID identifier.
+	 * Keep in mind that the actual groupId (Channel Identifier) is converted to a String-based UUID identifier
+	 * for {@code GROUP_KEY}. The original groupId is also stored in {@code GROUP_ID}.
 	 * @param groupId the group id to store the message under
 	 * @param message a message
 	 */

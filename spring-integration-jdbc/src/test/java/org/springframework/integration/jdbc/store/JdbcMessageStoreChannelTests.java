@@ -21,6 +21,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.integration.endpoint.AbstractEndpoint;
 import org.springframework.integration.store.MessageGroup;
+import org.springframework.integration.util.UUIDConverter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.support.GenericMessage;
 import org.springframework.test.annotation.DirtiesContext;
@@ -46,6 +50,7 @@ import static org.assertj.core.api.Assertions.fail;
  * @author Oleg Zhurakousky
  * @author Gary Russell
  * @author Artem Bilan
+ * @author Pratap
  */
 
 @SpringJUnitConfig
@@ -57,6 +62,9 @@ public class JdbcMessageStoreChannelTests {
 
 	@Autowired
 	private CountDownLatch afterCommitLatch;
+
+	@Autowired
+	private DataSource dataSource;
 
 	@Autowired
 	private JdbcMessageStore messageStore;
@@ -117,6 +125,22 @@ public class JdbcMessageStoreChannelTests {
 		assertThat(Service.messages.size()).isEqualTo(0);
 		// But inside the transaction the message is still there
 		assertThat(messageStore.getMessageGroup("JdbcMessageStoreChannelTests").size()).isEqualTo(1);
+	}
+
+	@Test
+	public void testQueueChannelPersistsOriginalGroupId() {
+		this.serviceActivator.stop();
+		this.input.send(new GenericMessage<>("foo"));
+
+		String groupId = "JdbcMessageStoreChannelTests";
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_MESSAGE_GROUP where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, "DEFAULT")).isEqualTo(groupId);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId);
+		assertThat(this.messageStore.getMessageGroup(groupId).size()).isEqualTo(1);
 	}
 
 	public static class Service {

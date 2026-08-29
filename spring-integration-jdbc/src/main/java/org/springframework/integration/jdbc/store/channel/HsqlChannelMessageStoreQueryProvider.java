@@ -20,6 +20,7 @@ package org.springframework.integration.jdbc.store.channel;
  * @author Gunnar Hillert
  * @author Artem Bilan
  * @author Adama Sorho
+ * @author Pratap
  *
  * @since 2.2
  *
@@ -36,8 +37,9 @@ public class HsqlChannelMessageStoreQueryProvider implements ChannelMessageStore
 					CREATED_DATE,
 					MESSAGE_PRIORITY,
 					MESSAGE_SEQUENCE,
-					MESSAGE_CONTENT)
-				values (?, ?, ?, ?, ?, NEXT VALUE FOR %PREFIX%MESSAGE_SEQ, ?)
+					MESSAGE_CONTENT,
+					GROUP_ID)
+				values (?, ?, ?, ?, ?, NEXT VALUE FOR %PREFIX%MESSAGE_SEQ, ?, ?)
 				""";
 	}
 

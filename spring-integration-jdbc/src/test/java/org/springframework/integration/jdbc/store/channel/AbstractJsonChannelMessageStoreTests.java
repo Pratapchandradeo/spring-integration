@@ -28,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.integration.jdbc.store.JdbcChannelMessageStore;
 import org.springframework.integration.support.MessageBuilder;
+import org.springframework.integration.util.UUIDConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.GenericMessage;
@@ -44,6 +45,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.map;
 /**
  * @author Yoobin Yoon
  * @author Artem Bilan
+ * @author Pratap
  *
  * @since 7.0
  */
@@ -111,6 +113,48 @@ abstract class AbstractJsonChannelMessageStoreTests {
 		assertThat(retrievedMessage.getPayload()).isEqualTo("Hello JSON World");
 		assertThat(retrievedMessage.getHeaders().getId()).isEqualTo(message.getHeaders().getId());
 		assertThat(retrievedMessage.getHeaders()).containsEntry("customHeader", "customValue");
+	}
+
+	@Test
+	void testJsonChannelMessageTableStoresPlainTextGroupIdAlongsideUuidKey() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String groupId = "jdbcMessageStore:inputChannel";
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+
+		TransactionTemplate transactionTemplate = new TransactionTemplate(this.transactionManager);
+		transactionTemplate.setIsolationLevel(Isolation.READ_COMMITTED.value());
+		transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+		transactionTemplate.executeWithoutResult((status) ->
+				this.messageStore.addMessageToGroup(groupId, MessageBuilder.withPayload("foo").build()));
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from JSON_CHANNEL_MESSAGE where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, REGION)).isEqualTo(groupId);
+		assertThat(template.queryForObject(
+				"SELECT GROUP_KEY from JSON_CHANNEL_MESSAGE where GROUP_ID = ? and REGION = ?",
+				String.class, groupId, REGION)).isEqualTo(uuidGroupKey);
+		this.messageStore.removeMessageGroup(groupId);
+	}
+
+	@Test
+	void testJsonChannelMessagePollWorksWhenGroupIdIsCleared() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String uuidGroupKey = UUIDConverter.getUUID(TEST_MESSAGE_GROUP).toString();
+
+		TransactionTemplate transactionTemplate = new TransactionTemplate(this.transactionManager);
+		transactionTemplate.setIsolationLevel(Isolation.READ_COMMITTED.value());
+		transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+		transactionTemplate.executeWithoutResult((status) ->
+				this.messageStore.addMessageToGroup(TEST_MESSAGE_GROUP,
+						MessageBuilder.withPayload("foo").build()));
+
+		template.update("UPDATE JSON_CHANNEL_MESSAGE set GROUP_ID = null where GROUP_KEY = ? and REGION = ?",
+				uuidGroupKey, REGION);
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from JSON_CHANNEL_MESSAGE where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, REGION)).isNull();
+		assertThat(this.messageStore.pollMessageFromGroup(TEST_MESSAGE_GROUP)).isNotNull();
 	}
 
 	@Test

@@ -26,6 +26,7 @@ package org.springframework.integration.jdbc.store.channel;
  * @author Gunnar Hillert
  * @author Artem Bilan
  * @author Gary Russell
+ * @author Pratap
  *
  * @since 2.2
  */
@@ -34,8 +35,8 @@ public class OracleChannelMessageStoreQueryProvider implements ChannelMessageSto
 	@Override
 	public String getCreateMessageQuery() {
 		return "INSERT into %PREFIX%CHANNEL_MESSAGE(MESSAGE_ID, GROUP_KEY, REGION, CREATED_DATE, MESSAGE_PRIORITY, "
-				+ "MESSAGE_SEQUENCE, MESSAGE_CONTENT)"
-				+ " values (?, ?, ?, ?, ?, %PREFIX%MESSAGE_SEQ.NEXTVAL, ?)";
+				+ "MESSAGE_SEQUENCE, MESSAGE_CONTENT, GROUP_ID)"
+				+ " values (?, ?, ?, ?, ?, %PREFIX%MESSAGE_SEQ.NEXTVAL, ?, ?)";
 	}
 
 	@Override

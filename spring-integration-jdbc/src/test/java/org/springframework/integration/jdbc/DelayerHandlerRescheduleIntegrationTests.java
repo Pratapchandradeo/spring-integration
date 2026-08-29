@@ -52,6 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
  * @author Artem Bilan
  * @author Gary Russell
  * @author Glenn Renfro
+ * @author Pratap
  */
 public class DelayerHandlerRescheduleIntegrationTests {
 
@@ -100,11 +101,13 @@ public class DelayerHandlerRescheduleIntegrationTests {
 				.isThrownBy(() -> context.getBean("input", MessageChannel.class))
 				.withMessageContaining("BeanFactory not initialized or already closed - call 'refresh'");
 
-		String delayerMessageGroupId = UUIDConverter.getUUID(DELAYER_ID + ".messageGroupId").toString();
+		String originalGroupId = DELAYER_ID + ".messageGroupId";
+		String delayerMessageGroupId = UUIDConverter.getUUID(originalGroupId).toString();
 
 		assertThat(messageStore.getMessageGroupCount()).isEqualTo(1);
-		assertThat(messageStore.iterator().next().getGroupId()).isEqualTo(delayerMessageGroupId);
+		assertThat(messageStore.iterator().next().getGroupId()).isEqualTo(originalGroupId);
 		assertThat(messageStore.messageGroupSize(delayerMessageGroupId)).isEqualTo(2);
+		assertThat(messageStore.messageGroupSize(originalGroupId)).isEqualTo(2);
 		assertThat(messageStore.getMessageCountForAllMessageGroups()).isEqualTo(2);
 		MessageGroup messageGroup = messageStore.getMessageGroup(delayerMessageGroupId);
 		// Ensure that with the lazyLoadMessageGroups = false the MessageStore doesn't return PersistentMessageGroup

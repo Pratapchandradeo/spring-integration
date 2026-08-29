@@ -29,6 +29,30 @@ Starting with version 6.2, the `JdbcMessageStore`, `JdbcChannelMessageStore`, `J
 If the required table does not exist, the application context fails to start.
 The check can be disabled via `setCheckDatabaseOnStart(false)`.
 
+[[jdbc-message-store-group-id]]
+=== Group Key and Original Group Id
+
+Lookups in `JdbcMessageStore` and `JdbcChannelMessageStore` use a `GROUP_KEY CHAR(36)` column.
+That value is a UUID produced by `UUIDConverter` from the runtime group id (for example, an aggregator correlation key, or `messageStore:inputChannel` for a queue channel that references a JDBC message store).
+
+Starting with version 7.2, the original group id is also persisted in a nullable `GROUP_ID VARCHAR(255)` column (`VARCHAR2(255)` on Oracle, `NVARCHAR(255)` on SQL Server) on `INT_MESSAGE_GROUP` and `INT_CHANNEL_MESSAGE`.
+`GROUP_KEY` remains the primary-key and index column, so query plans and locking are unchanged.
+`JdbcMessageStore.iterator()` returns the original group id when `GROUP_ID` is populated and falls back to `GROUP_KEY` for rows created before the upgrade.
+
+Existing databases must add the column before upgrading.
+The following statements are typical:
+
+[source,sql]
+----
+ALTER TABLE INT_MESSAGE_GROUP ADD GROUP_ID VARCHAR(255);
+ALTER TABLE INT_CHANNEL_MESSAGE ADD GROUP_ID VARCHAR(255);
+----
+
+Use `VARCHAR2(255)` on Oracle and `NVARCHAR(255)` on SQL Server.
+The column is nullable so existing UUID-only rows continue to work; new writes populate `GROUP_ID`.
+If a correlation key or channel identifier is longer than 255 characters, widen the column.
+Do not put the original id in `GROUP_KEY`: that column stays 36 characters so that existing indexes remain efficient.
+
 [[jdbc-message-store-generic]]
 == The Generic JDBC Message Store
 
@@ -106,6 +130,10 @@ public class JsonPreparedStatementSetter extends ChannelMessageStorePreparedStat
     }
 }
 ----
+
+Starting with version 7.2, `ChannelMessageStorePreparedStatementSetter.setValues()` also binds the original group id as parameter `7`.
+Custom setters that call `super.setValues(...)` and then overwrite only parameter `6` (`MESSAGE_CONTENT`) continue to work.
+Custom `ChannelMessageStoreQueryProvider.getCreateMessageQuery()` implementations must include `GROUP_ID` as the last insert column.
 
 [IMPORTANT]
 ====

@@ -26,6 +26,7 @@ package org.springframework.integration.jdbc.store.channel;
  * @author Gary Russell
  * @author Adama Sorho
  * @author Johannes Edmeier
+ * @author Pratap
  *
  * @since 2.2
  */
@@ -87,8 +88,9 @@ public interface ChannelMessageStoreQueryProvider {
 					REGION,
 					CREATED_DATE,
 					MESSAGE_PRIORITY,
-					MESSAGE_CONTENT)
-				values (?, ?, ?, ?, ?, ?)
+					MESSAGE_CONTENT,
+					GROUP_ID)
+				values (?, ?, ?, ?, ?, ?, ?)
 				""";
 	}
 

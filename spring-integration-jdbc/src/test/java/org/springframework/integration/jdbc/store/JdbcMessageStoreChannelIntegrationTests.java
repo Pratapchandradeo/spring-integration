@@ -22,6 +22,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,8 @@ import org.springframework.core.serializer.support.SerializationFailedException;
 import org.springframework.integration.channel.QueueChannel;
 import org.springframework.integration.endpoint.AbstractEndpoint;
 import org.springframework.integration.store.MessageGroup;
+import org.springframework.integration.util.UUIDConverter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageDeliveryException;
 import org.springframework.messaging.support.GenericMessage;
@@ -53,6 +57,7 @@ import static org.assertj.core.api.Assertions.fail;
  * @author Oleg Zhurakousky
  * @author Gunnar Hillert
  * @author Artem Bilan
+ * @author Pratap
  */
 @SpringJUnitConfig
 @DirtiesContext
@@ -64,6 +69,9 @@ public class JdbcMessageStoreChannelIntegrationTests {
 	@Autowired
 	@Qualifier("lock")
 	private Object storeLock;
+
+	@Autowired
+	private DataSource dataSource;
 
 	@Autowired
 	private JdbcMessageStore messageStore;
@@ -234,6 +242,22 @@ public class JdbcMessageStoreChannelIntegrationTests {
 				.withRootCauseInstanceOf(NotSerializableException.class)
 				.withStackTraceContaining(
 						"org.springframework.integration.routingslip.ExpressionEvaluatingRoutingSlipRouteStrategy");
+	}
+
+	@Test
+	public void testQueueChannelPersistsOriginalGroupId() {
+		this.serviceActivator.stop();
+		this.input.send(new GenericMessage<>("foo"));
+
+		String groupId = "JdbcMessageStoreChannelIntegrationTests";
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+
+		assertThat(groupId.length()).isGreaterThan(36);
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_MESSAGE_GROUP where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, "DEFAULT")).isEqualTo(groupId);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId);
 	}
 
 	public static class Service {

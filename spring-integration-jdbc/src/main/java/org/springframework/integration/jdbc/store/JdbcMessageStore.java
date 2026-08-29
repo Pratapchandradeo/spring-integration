@@ -73,6 +73,11 @@ import org.springframework.util.StringUtils;
  * on {@link #start()} to check if required tables are present in DB.
  * The application context will fail to start if the table is not present.
  * This check can be disabled via {@link #setCheckDatabaseOnStart(boolean)}.
+ * <p>
+ * Group lookups use a UUID {@code GROUP_KEY} produced by {@link UUIDConverter}.
+ * The original group id is also persisted in {@code GROUP_ID} so operators can
+ * identify groups in {@code INT_MESSAGE_GROUP}. {@link #iterator()} returns that
+ * original id when present and falls back to {@code GROUP_KEY} for older rows.
  *
  * @author Dave Syer
  * @author Oleg Zhurakousky
@@ -83,6 +88,7 @@ import org.springframework.util.StringUtils;
  * @author Artem Bilan
  * @author Ngoc Nhan
  * @author Youbin Wu
+ * @author Pratap
  *
  * @since 2.0
  */
@@ -97,8 +103,8 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 	private enum Query {
 		CREATE_MESSAGE_GROUP("""
 				INSERT into %PREFIX%MESSAGE_GROUP(
-					GROUP_KEY, REGION, COMPLETE, LAST_RELEASED_SEQUENCE, CREATED_DATE, UPDATED_DATE)
-				values (?, ?, 0, 0, ?, ?)
+					GROUP_KEY, GROUP_ID, REGION, COMPLETE, LAST_RELEASED_SEQUENCE, CREATED_DATE, UPDATED_DATE)
+				values (?, ?, ?, 0, 0, ?, ?)
 				"""),
 
 		UPDATE_MESSAGE_GROUP("""
@@ -238,7 +244,7 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 				"""),
 
 		LIST_GROUP_KEYS("""
-				SELECT distinct GROUP_KEY as CREATED
+				SELECT distinct COALESCE(GROUP_ID, GROUP_KEY)
 				from %PREFIX%MESSAGE_GROUP
 				where REGION=?
 				""");
@@ -495,7 +501,7 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 
 		if (groupMetadata == null) {
 			try {
-				doCreateMessageGroup(groupKey, createdDate);
+				doCreateMessageGroup(groupKey, getOriginalGroupId(groupId), createdDate);
 			}
 			catch (DataIntegrityViolationException ex) {
 				logger.warn("Lost race to create group; attempting update instead", ex);
@@ -764,11 +770,12 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 		return null;
 	}
 
-	private void doCreateMessageGroup(String groupKey, Timestamp createdDate) {
+	private void doCreateMessageGroup(String groupKey, String originalGroupId, Timestamp createdDate) {
 		if (logger.isDebugEnabled()) {
 			logger.debug("Creating message group with id key=" + groupKey + " and created date=" + createdDate);
 		}
-		this.jdbcTemplate.update(getQuery(Query.CREATE_MESSAGE_GROUP), groupKey, this.region, createdDate, createdDate);
+		this.jdbcTemplate.update(getQuery(Query.CREATE_MESSAGE_GROUP),
+				groupKey, originalGroupId, this.region, createdDate, createdDate);
 	}
 
 	private void updateMessageGroup(String groupId) {
@@ -781,6 +788,10 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 
 	private String getKey(Object input) {
 		return UUIDConverter.getUUID(input).toString();
+	}
+
+	private String getOriginalGroupId(Object groupId) {
+		return groupId instanceof String string ? string : String.valueOf(groupId);
 	}
 
 }

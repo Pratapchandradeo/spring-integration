@@ -57,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * @author Gunnar Hillert
  * @author Artem Bilan
+ * @author Pratap
  */
 @SpringJUnitConfig
 @DirtiesContext // close at the end after class
@@ -211,6 +212,23 @@ public abstract class AbstractTxTimeoutMessageStoreTests {
 		assertThat(messageSequence2).isInstanceOf(Number.class);
 
 		assertThat(((Number) messageSequence1).longValue()).isLessThan(((Number) messageSequence2).longValue());
+
+		this.jdbcChannelMessageStore.removeMessageGroup(messageGroup);
+	}
+
+	@Test
+	public void testOriginalGroupIdPersistedAlongsideUuidKey() {
+		JdbcTemplate jdbcTemplate = new JdbcTemplate(this.dataSource);
+		String messageGroup = "TEST_MESSAGE_GROUP";
+		this.jdbcChannelMessageStore.addMessageToGroup(messageGroup, new GenericMessage<Object>("foo"));
+
+		String uuidGroupKey = UUIDConverter.getUUID(messageGroup).toString();
+		assertThat(jdbcTemplate.queryForObject(
+				"SELECT GROUP_ID FROM INT_CHANNEL_MESSAGE WHERE GROUP_KEY = ?",
+				String.class, uuidGroupKey)).isEqualTo(messageGroup);
+		assertThat(jdbcTemplate.queryForObject(
+				"SELECT GROUP_KEY FROM INT_CHANNEL_MESSAGE WHERE GROUP_ID = ?",
+				String.class, messageGroup)).isEqualTo(uuidGroupKey);
 
 		this.jdbcChannelMessageStore.removeMessageGroup(messageGroup);
 	}

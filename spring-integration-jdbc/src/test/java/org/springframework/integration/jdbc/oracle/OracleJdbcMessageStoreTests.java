@@ -56,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Artem Bilan
+ * @author Pratap
  *
  * @since 6.4
  */
@@ -262,6 +263,20 @@ public class OracleJdbcMessageStoreTests implements OracleContainerTest {
 		String uuidGroupId = UUIDConverter.getUUID(groupId).toString();
 		assertThat(template.queryForList(
 				"SELECT * from INT_GROUP_TO_MESSAGE where GROUP_KEY = '" + uuidGroupId + "'")).isEmpty();
+	}
+
+	@Test
+	@Transactional
+	public void testAddMessagesToGroupPersistsOriginalGroupId() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String groupId = "X";
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_MESSAGE_GROUP where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, "JdbcMessageStoreTests")).isEqualTo(groupId);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId);
 	}
 
 	@Test
@@ -486,6 +501,65 @@ public class OracleJdbcMessageStoreTests implements OracleContainerTest {
 		this.messageStore.addMessagesToGroup(groupId, message);
 		this.messageStore.setGroupCondition(groupId, "testCondition");
 		assertThat(this.messageStore.getMessageGroup(groupId).getCondition()).isEqualTo("testCondition");
+	}
+
+	@Test
+	public void testMessageGroupTableStoresPlainTextGroupIdAlongsideUuidKey() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String groupId = "jdbcMessageStore:inputChannel";
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+		String region = "JdbcMessageStoreTests";
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_MESSAGE_GROUP where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, region)).isEqualTo(groupId);
+		assertThat(template.queryForObject(
+				"SELECT GROUP_KEY from INT_MESSAGE_GROUP where GROUP_ID = ? and REGION = ?",
+				String.class, groupId, region)).isEqualTo(uuidGroupKey);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId);
+		assertThat(this.messageStore.getMessageGroup(groupId).size()).isEqualTo(1);
+	}
+
+	@Test
+	public void testMessageGroupIdColumnAcceptsGroupIdLongerThanUuid() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String groupId = "JdbcMessageStoreChannelIntegrationTests";
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+
+		assertThat(groupId.length()).isGreaterThan(36);
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_MESSAGE_GROUP where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, "JdbcMessageStoreTests")).isEqualTo(groupId);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId);
+	}
+
+	@Test
+	public void testIteratorFallsBackToUuidWhenGroupIdIsNull() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String groupId = "X";
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+		template.update("UPDATE INT_MESSAGE_GROUP set GROUP_ID = null where GROUP_KEY = ? and REGION = ?",
+				uuidGroupKey, "JdbcMessageStoreTests");
+
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(uuidGroupKey);
+		assertThat(this.messageStore.getMessageGroup(groupId).size()).isEqualTo(1);
+		assertThat(this.messageStore.getMessageGroup(uuidGroupKey).size()).isEqualTo(1);
+	}
+
+	@Test
+	public void testUuidGroupIdStoredAsPlainTextEqualsGroupKey() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		UUID groupId = UUID.randomUUID();
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_MESSAGE_GROUP where GROUP_KEY = ? and REGION = ?",
+				String.class, groupId.toString(), "JdbcMessageStoreTests")).isEqualTo(groupId.toString());
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId.toString());
 	}
 
 	@Test

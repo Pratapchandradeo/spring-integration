@@ -28,6 +28,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.serializer.support.SerializingConverter;
 import org.springframework.integration.jdbc.store.JdbcChannelMessageStore;
 import org.springframework.integration.support.MessageBuilder;
+import org.springframework.integration.util.UUIDConverter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -43,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Gary Russell
  * @author Meherzad Lahewala
  * @author Artem Bilan
+ * @author Pratap
  */
 
 @SpringJUnitConfig
@@ -114,6 +117,84 @@ public abstract class AbstractJdbcChannelMessageStoreTests {
 		Message<?> messageFromDb = messageStore.pollMessageFromGroup(TEST_MESSAGE_GROUP);
 		assertThat(messageFromDb).isNotNull();
 		assertThat(messageFromDb.getHeaders().getId()).isEqualTo(message.getHeaders().getId());
+	}
+
+	@Test
+	public void testChannelMessageTableStoresPlainTextGroupIdAlongsideUuidKey() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String groupId = "jdbcMessageStore:inputChannel";
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+
+		final TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+		transactionTemplate.setIsolationLevel(Isolation.READ_COMMITTED.value());
+		transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+		transactionTemplate.executeWithoutResult((status) ->
+				messageStore.addMessageToGroup(groupId, MessageBuilder.withPayload("foo").build()));
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_CHANNEL_MESSAGE where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, REGION)).isEqualTo(groupId);
+		assertThat(template.queryForObject(
+				"SELECT GROUP_KEY from INT_CHANNEL_MESSAGE where GROUP_ID = ? and REGION = ?",
+				String.class, groupId, REGION)).isEqualTo(uuidGroupKey);
+		this.messageStore.removeMessageGroup(groupId);
+	}
+
+	@Test
+	public void testChannelMessageGroupIdColumnAcceptsGroupIdLongerThanUuid() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String groupId = "JdbcMessageStoreChannelIntegrationTests";
+		String uuidGroupKey = UUIDConverter.getUUID(groupId).toString();
+
+		final TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+		transactionTemplate.setIsolationLevel(Isolation.READ_COMMITTED.value());
+		transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+		transactionTemplate.executeWithoutResult((status) ->
+				messageStore.addMessageToGroup(groupId, MessageBuilder.withPayload("foo").build()));
+
+		assertThat(groupId.length()).isGreaterThan(36);
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_CHANNEL_MESSAGE where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, REGION)).isEqualTo(groupId);
+		this.messageStore.removeMessageGroup(groupId);
+	}
+
+	@Test
+	public void testChannelMessagePollWorksWhenGroupIdIsCleared() {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String uuidGroupKey = UUIDConverter.getUUID(TEST_MESSAGE_GROUP).toString();
+
+		final TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+		transactionTemplate.setIsolationLevel(Isolation.READ_COMMITTED.value());
+		transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+		transactionTemplate.executeWithoutResult((status) ->
+				messageStore.addMessageToGroup(TEST_MESSAGE_GROUP, MessageBuilder.withPayload("foo").build()));
+
+		template.update("UPDATE INT_CHANNEL_MESSAGE set GROUP_ID = null where GROUP_KEY = ? and REGION = ?",
+				uuidGroupKey, REGION);
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_CHANNEL_MESSAGE where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, REGION)).isNull();
+		assertThat(this.messageStore.pollMessageFromGroup(TEST_MESSAGE_GROUP)).isNotNull();
+	}
+
+	@Test
+	public void testCustomStatementSetterStillPersistsOriginalGroupId() {
+		this.messageStore.setPreparedStatementSetter(getMessageGroupPreparedStatementSetter());
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		String uuidGroupKey = UUIDConverter.getUUID(TEST_MESSAGE_GROUP).toString();
+
+		final TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+		transactionTemplate.setIsolationLevel(Isolation.READ_COMMITTED.value());
+		transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+		transactionTemplate.executeWithoutResult((status) ->
+				this.messageStore.addMessageToGroup(TEST_MESSAGE_GROUP,
+						MessageBuilder.withPayload("Cartman and Kenny").build()));
+
+		assertThat(template.queryForObject(
+				"SELECT GROUP_ID from INT_CHANNEL_MESSAGE where GROUP_KEY = ? and REGION = ?",
+				String.class, uuidGroupKey, REGION)).isEqualTo(TEST_MESSAGE_GROUP);
 	}
 
 	private ChannelMessageStorePreparedStatementSetter getMessageGroupPreparedStatementSetter() {

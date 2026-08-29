@@ -22,6 +22,7 @@ package org.springframework.integration.jdbc.store.channel;
  * @author Manuel Jordan
  * @author Gary Russell
  * @author Adama Sorho
+ * @author Pratap
  *
  * @since 4.3
  *
@@ -31,8 +32,8 @@ public class H2ChannelMessageStoreQueryProvider implements ChannelMessageStoreQu
 	@Override
 	public String getCreateMessageQuery() {
 		return "INSERT into %PREFIX%CHANNEL_MESSAGE(MESSAGE_ID, GROUP_KEY, REGION, CREATED_DATE, MESSAGE_PRIORITY, " +
-				"MESSAGE_SEQUENCE, MESSAGE_CONTENT) " +
-				"values (?, ?, ?, ?, ?, NEXT VALUE FOR %PREFIX%MESSAGE_SEQ, ?)";
+				"MESSAGE_SEQUENCE, MESSAGE_CONTENT, GROUP_ID) " +
+				"values (?, ?, ?, ?, ?, NEXT VALUE FOR %PREFIX%MESSAGE_SEQ, ?, ?)";
 	}
 
 	@Override

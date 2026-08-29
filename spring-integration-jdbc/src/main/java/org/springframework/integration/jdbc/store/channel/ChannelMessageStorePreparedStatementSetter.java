@@ -45,6 +45,7 @@ import org.springframework.util.Assert;
  *
  * @author Meherzad Lahewala
  * @author Artem Bilan
+ * @author Pratap
  *
  * @since 5.0
  *
@@ -87,6 +88,7 @@ public class ChannelMessageStorePreparedStatementSetter {
 	 *     <li>4 - createdDate
 	 *     <li>5 - priority if enabled, otherwise null
 	 *     <li>6 - serialized message if {@link #serializer} is provided.
+	 *     <li>7 - original group id ({@code String} as-is, otherwise {@link String#valueOf(Object)}); since 7.2
 	 * </ul>
 	 * An inheritor may consider to call this method for population common properties and perform
 	 * custom message serialization logic for the parameter #6.
@@ -123,6 +125,12 @@ public class ChannelMessageStorePreparedStatementSetter {
 			byte[] messageBytes = this.serializer.convert(requestMessage);
 			preparedStatement.setBytes(6, messageBytes); // NOSONAR magic number
 		}
+
+		preparedStatement.setString(7, getOriginalGroupId(groupId)); // NOSONAR magic number
+	}
+
+	private static String getOriginalGroupId(Object groupId) {
+		return groupId instanceof String string ? string : String.valueOf(groupId);
 	}
 
 }

@@ -44,6 +44,10 @@ The `METADATA_VALUE` column in the `JdbcMetadataStore` schema scripts is now `NO
 Existing databases created with older scripts should remove any null-valued rows and alter the column to `NOT NULL` when upgrading.
 See xref:jdbc/metadata-store.adoc[] for more information.
 
+The `JdbcMessageStore` and `JdbcChannelMessageStore` now persist the original group id in a `GROUP_ID` column alongside the existing UUID `GROUP_KEY`.
+Existing databases must add the nullable column before upgrading.
+See xref:jdbc/message-store.adoc#jdbc-message-store-group-id[] for more information.
+
 [[x7.2-http-changes]]
 === HTTP Support Changes
 

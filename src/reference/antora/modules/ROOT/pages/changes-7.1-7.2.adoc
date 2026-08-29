@@ -9,3 +9,20 @@
 
 The `spring-integration-syslog` module now provides a UDP/TCP outbound channel adapter, XML namespace support, and a Java DSL factory (`Syslog.outboundAdapter`).
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
+
+[[x7.2-history-jdbc-changes]]
+== JDBC Support Changes
+
+The JDBC message stores persist the original group id in a new nullable `GROUP_ID` column on `INT_MESSAGE_GROUP` and `INT_CHANNEL_MESSAGE`.
+Lookups still use the UUID `GROUP_KEY`.
+Existing databases must add the column before upgrading:
+
+[source,sql]
+----
+ALTER TABLE INT_MESSAGE_GROUP ADD GROUP_ID VARCHAR(255);
+ALTER TABLE INT_CHANNEL_MESSAGE ADD GROUP_ID VARCHAR(255);
+----
+
+Use `VARCHAR2(255)` on Oracle and `NVARCHAR(255)` on SQL Server.
+Custom `ChannelMessageStoreQueryProvider.getCreateMessageQuery()` implementations must include `GROUP_ID` as the last insert column.
+See xref:jdbc/message-store.adoc#jdbc-message-store-group-id[] for more information.
