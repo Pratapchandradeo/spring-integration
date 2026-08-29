@@ -169,7 +169,7 @@ Protocol modules follow a consistent internal structure: `inbound`/`outbound` ad
 |---|---|
 | Messaging | `amqp`, `jms`, `kafka`, `mqtt`, `stomp`, `zeromq` |
 | File/Remote | `file`, `ftp`, `sftp`, `smb`, `zip` |
-| Data stores | `jdbc`, `jpa`, `mongodb`, `redis`, `r2dbc` |
+| Data stores | `jdbc`, `jpa`, `mongodb`, `redis`, `r2dbc`, `hbase` |
 | Web | `http`, `webflux`, `websocket`, `ws`, `graphql` |
 | Data formats | `xml`, `json`, `feed` |
 | Scripting/Other | `groovy`, `scripting`, `grpc`, `camel` |

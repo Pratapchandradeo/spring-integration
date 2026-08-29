@@ -106,6 +106,12 @@ The following table summarizes the various endpoints with quick links to the app
 | N
 | N
 
+| *Apache HBase*
+| xref:hbase.adoc#hbase-inbound[Inbound Channel Adapter]
+| xref:hbase.adoc#hbase-outbound[Outbound Channel Adapter]
+| N
+| xref:hbase.adoc#hbase-outbound[Outbound Gateway]
+
 | *HTTP*
 | xref:http/namespace.adoc[HTTP Namespace Support]
 | xref:http/namespace.adoc[HTTP Namespace Support]

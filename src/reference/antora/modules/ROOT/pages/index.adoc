@@ -34,6 +34,7 @@ xref:file.adoc[File Support] :: Channel adapters and gateways for file system su
 xref:ftp.adoc[FTP/FTPS Adapters] :: Channel adapters and gateways for FTP protocol
 xref:graphql.adoc[GraphQL Support] :: Channel adapters for GraphQL
 xref:hazelcast.adoc[Hazelcast Support] :: Channel adapters, gateways and utilities for Hazelcast
+xref:hbase.adoc[Apache HBase Support] :: Channel adapters and gateways for Apache HBase
 xref:http.adoc[HTTP Support] :: Channel adapters and gateways for HTTP communication
 xref:jdbc.adoc[JDBC Support] :: Channel adapters and gateways for JDBC, message and metadata stores
 xref:jpa.adoc[JPA Support] :: Channel adapters and gateways for JPA API

@@ -17,6 +17,12 @@ Java 17 is still the baseline, but Java 25 is supported.
 [[x7.2-new-components]]
 === New Components
 
+[[x7.2-hbase]]
+==== Apache HBase Channel Adapters
+
+The `spring-integration-hbase` module provides channel adapters and an outbound gateway for Apache HBase, based on the HBase async client.
+See xref:hbase.adoc[Apache HBase Support] for more information.
+
 [[x7.2-general-changes]]
 === General Changes
 

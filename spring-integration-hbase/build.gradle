@@ -1,0 +1,5 @@
+description = 'Spring Integration Support for Apache HBase'
+
+dependencies {
+	api libs.org.apache.hbase.client
+}

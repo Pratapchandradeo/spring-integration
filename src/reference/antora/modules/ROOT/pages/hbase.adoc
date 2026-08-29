@@ -1,0 +1,195 @@
+[[hbase]]
+= Apache HBase Support
+
+Spring Integration provides channel adapters and an outbound gateway (starting with version 7.2) for Apache HBase.
+The module is based on the https://hbase.apache.org/apidocs/org/apache/hadoop/hbase/client/AsyncTable.html[HBase async client] (`AsyncConnection` / `AsyncTable`).
+It does not use Spring Hadoop.
+
+This dependency is required for the project:
+
+[tabs]
+======
+Maven::
++
+[source, xml, subs="normal", role="primary"]
+----
+<dependency>
+    <groupId>org.springframework.integration</groupId>
+    <artifactId>spring-integration-hbase</artifactId>
+    <version>{project-version}</version>
+</dependency>
+----
+
+Gradle::
++
+[source, groovy, subs="normal", role="secondary"]
+----
+implementation "org.springframework.integration:spring-integration-hbase:{project-version}"
+----
+======
+
+Provide an `AsyncConnection` bean and close it with the application context:
+
+[source, java]
+----
+@Bean(destroyMethod = "close")
+AsyncConnection hbaseConnection() throws Exception {
+    return ConnectionFactory.createAsyncConnection(HBaseConfiguration.create()).get();
+}
+----
+
+[[hbase-outbound]]
+== HBase Outbound Components
+
+The `HbaseMessageHandler` is an `AbstractReplyProducingMessageHandler` implementation and can work in both one-way (default) and request-reply modes (a `producesReply` option).
+It is asynchronous by default (`setAsync(false)` to reset) and performs reactive `PUT`, `DELETE`, `GET`, `SCAN` or `MUTATE` operations against the provided `AsyncConnection`.
+The type of operation can be configured via the `HbaseMessageHandler.Type` option and is otherwise inferred from the request payload.
+
+A `List` payload uses the native bulk APIs (`putAll`, `deleteAll`, `getAll`, `batchAll`) instead of looping single-row calls.
+
+The following code snippets demonstrate various configurations for this channel adapter or gateway:
+
+[tabs]
+======
+Java DSL::
++
+[source, java, role="primary"]
+----
+@Bean
+IntegrationFlow hbaseGetFlow(AsyncConnection connection) {
+    return flow -> flow
+            .handle(Hbase.outboundGateway(connection, HbaseMessageHandler.Type.GET)
+                    .tableName("orders"))
+            .channel(c -> c.flux("resultChannel"));
+}
+----
+
+Kotlin DSL::
++
+[source, kotlin, role="secondary"]
+----
+@Bean
+fun outboundReactive(connection: AsyncConnection) =
+    integrationFlow {
+        handle(
+            Hbase.outboundChannelAdapter(connection)
+                .tableName("orders")
+                .type(HbaseMessageHandler.Type.PUT)
+        ) { async(false) }
+    }
+----
+
+Java::
++
+[source, java, role="secondary"]
+----
+@ServiceActivator(inputChannel = "hbaseGetChannel")
+@Bean
+public MessageHandler hbaseMessageHandler(AsyncConnection connection) {
+    HbaseMessageHandler handler = new HbaseMessageHandler(connection, HbaseMessageHandler.Type.GET);
+    handler.setTableName("orders");
+    handler.setProducesReply(true);
+    handler.setOutputChannel(resultChannel());
+    return handler;
+}
+----
+
+XML::
++
+[source, xml, role="secondary"]
+----
+<int-hbase:outbound-channel-adapter id="outboundAdapter"
+                                    connection="hbaseConnection"
+                                    table="orders"
+                                    type="PUT"
+                                    async="false"/>
+
+<int-hbase:outbound-gateway id="outgateway"
+                            request-channel="input"
+                            connection="hbaseConnection"
+                            table-expression="headers.hbase_tableName"
+                            type="GET"
+                            reply-channel="resultChannel"/>
+----
+======
+
+If a `HbaseMessageHandler` is used as a gateway in the default async mode, a `Mono` is produced, which is handled according to the provided `MessageChannel` implementation.
+For true reactive processing a `FluxMessageChannel` is recommended for the output channel configuration.
+In sync mode `Mono.block()` is called to obtain the reply value.
+
+The table name is resolved in this order:
+
+. The `hbase_tableName` message header (`String`, `byte[]`, or `TableName`)
+. The configured `tableName` / `tableNameExpression`
+
+Native HBase client types are first-class payloads:
+
+* `Put` / `List<Put>` -- `put` / `putAll`
+* `Delete` / `List<Delete>` -- `delete` / `deleteAll`
+* `Get` / `List<Get>` / row key `String` or `byte[]` -- `get` / `getAll` (gateway)
+* `Scan` -- `scanAll` (gateway)
+* `RowMutations` / `List<Mutation>` -- `mutateRow` / `batchAll`
+
+`GET` and `SCAN` require gateway mode (`producesReply=true`).
+
+An optional `HbaseMutation` convenience type can be used when the flow only has a row, family, qualifier, and value.
+
+[[hbase-inbound]]
+== HBase Inbound Channel Adapter
+
+The `HbaseMessageSource` is a polling `MessageSource` that executes a `Scan` through `AsyncTable.scanAll(Scan)`.
+By default the message payload is a `List` of `Result`.
+When `expectSingleResult` is `true`, the payload is a single `Result` (or the poll is skipped when the scan is empty).
+
+[tabs]
+======
+Java DSL::
++
+[source, java, role="primary"]
+----
+@Bean
+IntegrationFlow hbasePollFlow(AsyncConnection connection) {
+    return IntegrationFlow
+            .from(Hbase.inboundChannelAdapter(connection, "orders")
+                            .scan(new Scan().setLimit(100)),
+                    e -> e.poller(Pollers.fixedDelay(Duration.ofSeconds(5))))
+            .split()
+            .channel("orderRows")
+            .get();
+}
+----
+
+Java::
++
+[source, java, role="secondary"]
+----
+@Bean
+@InboundChannelAdapter(channel = "fromHbase", poller = @Poller(fixedDelay = "5000"))
+public MessageSource<?> hbaseMessageSource(AsyncConnection connection) {
+    HbaseMessageSource source = new HbaseMessageSource(connection, "orders");
+    source.setScan(new Scan().setLimit(100));
+    return source;
+}
+----
+
+XML::
++
+[source, xml, role="secondary"]
+----
+<int-hbase:inbound-channel-adapter id="hbaseIn"
+                                   connection="hbaseConnection"
+                                   table="orders"
+                                   channel="fromHbase">
+    <int:poller fixed-delay="5000"/>
+</int-hbase:inbound-channel-adapter>
+----
+======
+
+[[hbase-headers]]
+== HBase Message Headers
+
+The `HbaseHeaders` class defines the following constants:
+
+* `hbase_tableName` -- overrides the configured table name
+* `hbase_row` -- reserved for a mapped row key
+* `hbase_timestamp` -- reserved for a cell timestamp

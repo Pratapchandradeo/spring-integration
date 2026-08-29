@@ -1,0 +1,4 @@
+# Tooling related information for the integration hbase namespace
+http\://www.springframework.org/schema/integration/hbase@name=integration hbase Namespace
+http\://www.springframework.org/schema/integration/hbase@prefix=int-hbase
+http\://www.springframework.org/schema/integration/hbase@icon=org/springframework/integration/config/xml/spring-integration-hbase.gif

@@ -1,0 +1,2 @@
+http\://www.springframework.org/schema/integration/hbase/spring-integration-hbase.xsd=org/springframework/integration/config/xml/spring-integration-hbase.xsd
+https\://www.springframework.org/schema/integration/hbase/spring-integration-hbase.xsd=org/springframework/integration/config/xml/spring-integration-hbase.xsd

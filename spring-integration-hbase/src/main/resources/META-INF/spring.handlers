@@ -1,0 +1,1 @@
+http\://www.springframework.org/schema/integration/hbase=org.springframework.integration.hbase.config.xml.HbaseNamespaceHandler

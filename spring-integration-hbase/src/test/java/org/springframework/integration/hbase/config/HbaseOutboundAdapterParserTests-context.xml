@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+	   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	   xmlns:int="http://www.springframework.org/schema/integration"
+	   xmlns:int-hbase="http://www.springframework.org/schema/integration/hbase"
+	   xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
+		http://www.springframework.org/schema/integration https://www.springframework.org/schema/integration/spring-integration.xsd
+		http://www.springframework.org/schema/integration/hbase https://www.springframework.org/schema/integration/hbase/spring-integration-hbase.xsd">
+
+	<bean id="hbaseConnection" class="org.mockito.Mockito" factory-method="mock">
+		<constructor-arg value="org.apache.hadoop.hbase.client.AsyncConnection" type="java.lang.Class"/>
+	</bean>
+
+	<int:channel id="toHbase"/>
+	<int:channel id="fromHbase"/>
+	<int:channel id="getRequests"/>
+	<int:channel id="getReplies"/>
+
+	<int-hbase:outbound-channel-adapter id="outbound1"
+										connection="hbaseConnection"
+										table="orders"
+										type="PUT"
+										async="false"
+										channel="toHbase"/>
+
+	<int-hbase:outbound-gateway id="outgateway"
+								connection="hbaseConnection"
+								table-expression="headers.hbase_tableName"
+								type="GET"
+								request-channel="getRequests"
+								reply-channel="getReplies"/>
+
+	<int-hbase:inbound-channel-adapter id="inbound1"
+										connection="hbaseConnection"
+										table="orders"
+										expect-single-result="true"
+										channel="fromHbase">
+		<int:poller fixed-delay="10000" max-messages-per-poll="1"/>
+	</int-hbase:inbound-channel-adapter>
+
+</beans>
