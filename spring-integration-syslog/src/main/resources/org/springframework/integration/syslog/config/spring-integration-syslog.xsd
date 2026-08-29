@@ -129,4 +129,104 @@
 		</xsd:complexType>
 	</xsd:element>
 
+	<xsd:element name="outbound-channel-adapter">
+		<xsd:annotation>
+			<xsd:documentation>
+				Configures a Consumer Endpoint for a syslog outbound channel adapter
+				that encodes Spring Integration messages as RFC 3164 or RFC 5424 and
+				sends them to a remote syslog collector over UDP or TCP.
+			</xsd:documentation>
+		</xsd:annotation>
+		<xsd:complexType>
+			<xsd:choice minOccurs="0" maxOccurs="2">
+				<xsd:element ref="integration:poller" minOccurs="0" maxOccurs="1"/>
+				<xsd:element name="request-handler-advice-chain" type="integration:handlerAdviceChainType"
+							 minOccurs="0" maxOccurs="1"/>
+			</xsd:choice>
+			<xsd:attributeGroup ref="integration:channelAdapterAttributes"/>
+			<xsd:attribute name="order">
+				<xsd:annotation>
+					<xsd:documentation>
+						Specifies the order for invocation when this endpoint is connected as a
+						subscriber to a SubscribableChannel.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="protocol" type="xsd:string" use="optional" default="udp">
+				<xsd:annotation>
+					<xsd:documentation>
+						The protocol used to send syslog packets, 'udp' or 'tcp'.
+						Default is 'udp'.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="host" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation>
+						The destination host of the syslog collector. Required unless
+						'connection-factory' is provided (TCP).
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="port" type="xsd:string" use="optional">
+				<xsd:annotation>
+					<xsd:documentation>
+						The destination port. Default is 514.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="connection-factory" type="xsd:string">
+				<xsd:annotation>
+					<xsd:appinfo>
+						<tool:annotation kind="ref">
+							<tool:expected-type
+									type="org.springframework.integration.ip.tcp.connection.AbstractClientConnectionFactory"/>
+						</tool:annotation>
+					</xsd:appinfo>
+					<xsd:documentation>
+						An explicit TCP client connection factory; requires protocol="tcp"
+						and is incompatible with the 'port' attribute. Use this to set
+						advanced options such as TLS or an RFC 6587 serializer.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="encoder" type="xsd:string" use="optional">
+				<xsd:annotation>
+					<xsd:appinfo>
+						<tool:annotation kind="ref">
+							<tool:expected-type
+									type="org.springframework.integration.syslog.SyslogMessageEncoder"/>
+						</tool:annotation>
+					</xsd:appinfo>
+					<xsd:documentation>
+						A converter used to encode the Spring Integration message as a
+						syslog datagram. Default is DefaultSyslogMessageEncoder (RFC 3164).
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="facility" type="xsd:string" use="optional">
+				<xsd:annotation>
+					<xsd:documentation>
+						Default syslog facility (0-23) when the message does not supply one.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="severity" type="xsd:string" use="optional">
+				<xsd:annotation>
+					<xsd:documentation>
+						Default syslog severity (0-7) when the message does not supply one.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="app-name" type="xsd:string" use="optional">
+				<xsd:annotation>
+					<xsd:documentation>
+						Default TAG (RFC 3164) / APP-NAME (RFC 5424) when the message does
+						not supply one.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+		</xsd:complexType>
+	</xsd:element>
+
 </xsd:schema>

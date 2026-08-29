@@ -20,15 +20,18 @@ import org.springframework.integration.config.xml.AbstractIntegrationNamespaceHa
 
 /**
  * Namspace handler for spring-integration-syslog.
- * @author Gary Russell
- * @since 3.0
  *
+ * @author Gary Russell
+ * @author Pratap Chandra Deo
+ *
+ * @since 3.0
  */
 public class SyslogNamespaceHandler extends AbstractIntegrationNamespaceHandler {
 
 	@Override
 	public void init() {
 		this.registerBeanDefinitionParser("inbound-channel-adapter", new SyslogInboundChannelAdapterParser());
+		this.registerBeanDefinitionParser("outbound-channel-adapter", new SyslogOutboundChannelAdapterParser());
 	}
 
 }

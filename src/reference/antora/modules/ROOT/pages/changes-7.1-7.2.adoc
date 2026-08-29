@@ -1,0 +1,11 @@
+[[migration-7.1-7.2]]
+= Changes between 7.1 and 7.2
+
+[[x7.2-history-new-components]]
+== New Components
+
+[[x7.2-history-syslog-outbound]]
+=== Syslog Outbound Channel Adapter
+
+The `spring-integration-syslog` module now provides a UDP/TCP outbound channel adapter, XML namespace support, and a Java DSL factory (`Syslog.outboundAdapter`).
+See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.

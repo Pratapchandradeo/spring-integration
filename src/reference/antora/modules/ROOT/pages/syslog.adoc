@@ -31,6 +31,8 @@ The transformer creates a message payload that contains a map of the elements fr
 
 Spring Integration 3.0 introduced convenient namespace support for configuring a syslog inbound adapter in a single element.
 
+Starting with version 7.2, the same namespace (and a Java DSL factory) provides an outbound channel adapter for sending syslog messages over UDP or TCP.
+
 Starting with version 4.1.1, the framework now supports the extended syslog format, as specified in https://tools.ietf.org/html/rfc5424[RFC 5424>].
 In addition, when using TCP and RFC5424, both `octet counting` and `non-transparent framing` described in https://tools.ietf.org/html/rfc6587[RFC 6587] are supported.
 
@@ -152,3 +154,76 @@ The following example shows a `TCP` adapter that sends messages to channel `from
 ----
 
 The preceding example is configured to use the `RFC 5424` converter and is configured with a reference to an externally defined connection factory with the `RFC 6587` deserializer (required for RFC 5424).
+
+[[syslog-outbound-adapter]]
+== Syslog Outbound Channel Adapter
+
+Starting with version 7.2, the syslog module can send Spring Integration messages to a remote syslog collector over UDP or TCP.
+
+The adapter encodes the message with a `SyslogMessageEncoder` and then sends the resulting `byte[]` with a UDP or TCP outbound handler from the IP module.
+The default encoder is `DefaultSyslogMessageEncoder` (RFC 3164).
+Use `RFC5424SyslogMessageEncoder` for RFC 5424.
+
+Field values are resolved in this order: `syslog_*` headers (`SyslogHeaders`), then a `Map` payload (both prefixed `syslog_*` keys and the unprefixed keys produced by inbound converters), then adapter defaults (`facility`, `severity`, `app-name`).
+A `String` or `byte[]` payload that already starts with a syslog PRI (`<n>`) is sent unchanged.
+
+The destination `host` (and optional `port`, default `514`) is the collector address.
+It is not the syslog `HOST` field in the message; that still comes from `SyslogHeaders.HOST` or the encoder.
+
+UDP is the default protocol.
+TCP defaults to LF framing (`ByteArrayLfSerializer`), matching the inbound TCP adapter.
+For RFC 5424 octet-counting, provide a TCP *client* connection factory configured with `RFC6587SyslogSerializer`.
+TLS is configured on that client connection factory; see xref:ip/tcp-connection-factories.adoc[TCP Connection Factories].
+
+[[syslog-outbound-examples]]
+=== Example Configuration
+
+The following example sends RFC 3164 messages over UDP to port `514`:
+
+[source,xml]
+----
+<int-syslog:outbound-channel-adapter id="syslogOut"
+	channel="toSyslog"
+	host="logs.example.com"
+	port="514"/>
+----
+
+The following example sends RFC 5424 messages over TCP with RFC 6587 octet-counting:
+
+[source,xml]
+----
+<int-syslog:outbound-channel-adapter id="syslogTcp"
+	channel="toSyslog"
+	protocol="tcp"
+	connection-factory="cf"
+	encoder="rfc5424Encoder"/>
+
+<int-ip:tcp-connection-factory id="cf"
+	type="client"
+	host="logs.example.com"
+	port="6514"
+	serializer="rfc6587"/>
+
+<bean id="rfc5424Encoder"
+	class="org.springframework.integration.syslog.RFC5424SyslogMessageEncoder"/>
+
+<bean id="rfc6587"
+	class="org.springframework.integration.syslog.outbound.RFC6587SyslogSerializer"/>
+----
+
+The following example configures the same UDP adapter with the Java DSL:
+
+[source,java]
+----
+@Bean
+public IntegrationFlow toSyslog() {
+    return IntegrationFlow.from("toSyslog")
+            .handle(Syslog.outboundAdapter("logs.example.com", 514)
+                    .facility(1)
+                    .severity(5)
+                    .appName("myapp"))
+            .get();
+}
+----
+
+Switch to TCP with `.protocol(SyslogSendingMessageHandlerFactoryBean.Protocol.tcp)` or by providing a client connection factory with `.connectionFactory(cf)`.

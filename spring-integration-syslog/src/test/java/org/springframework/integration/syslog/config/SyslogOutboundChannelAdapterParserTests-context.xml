@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:int="http://www.springframework.org/schema/integration"
+	xmlns:int-ip="http://www.springframework.org/schema/integration/ip"
+	xmlns:int-syslog="http://www.springframework.org/schema/integration/syslog"
+	xsi:schemaLocation="http://www.springframework.org/schema/integration/ip https://www.springframework.org/schema/integration/ip/spring-integration-ip.xsd
+		http://www.springframework.org/schema/integration/syslog https://www.springframework.org/schema/integration/syslog/spring-integration-syslog.xsd
+		http://www.springframework.org/schema/integration https://www.springframework.org/schema/integration/spring-integration.xsd
+		http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
+
+	<int:channel id="toUdp"/>
+
+	<int:channel id="toTcp"/>
+
+	<int:channel id="toTcpCf"/>
+
+	<int-syslog:outbound-channel-adapter id="simplestUdp"
+		channel="toUdp"
+		host="localhost"
+		auto-startup="false"/>
+
+	<int-syslog:outbound-channel-adapter id="fullBoatUdp"
+		channel="toUdp"
+		host="localhost"
+		port="1514"
+		encoder="rfc3164Encoder"
+		facility="1"
+		severity="5"
+		app-name="myapp"
+		auto-startup="false"/>
+
+	<int-syslog:outbound-channel-adapter id="simplestTcp"
+		channel="toTcp"
+		protocol="tcp"
+		host="localhost"
+		port="1514"
+		auto-startup="false"/>
+
+	<int-syslog:outbound-channel-adapter id="tcpWithFactory"
+		channel="toTcpCf"
+		protocol="tcp"
+		connection-factory="clientCf"
+		encoder="rfc5424Encoder"
+		auto-startup="false"/>
+
+	<int-ip:tcp-connection-factory id="clientCf"
+		type="client"
+		host="localhost"
+		port="1514"
+		serializer="rfc6587"/>
+
+	<bean id="rfc3164Encoder" class="org.springframework.integration.syslog.DefaultSyslogMessageEncoder"/>
+
+	<bean id="rfc5424Encoder" class="org.springframework.integration.syslog.RFC5424SyslogMessageEncoder"/>
+
+	<bean id="rfc6587" class="org.springframework.integration.syslog.outbound.RFC6587SyslogSerializer"/>
+
+</beans>
