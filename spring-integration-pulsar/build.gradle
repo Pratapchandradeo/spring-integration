@@ -1,0 +1,8 @@
+description = 'Spring Integration Apache Pulsar Support'
+
+dependencies {
+	api 'org.springframework.pulsar:spring-pulsar'
+
+	testImplementation 'org.springframework.pulsar:spring-pulsar-test'
+	testImplementation 'org.testcontainers:testcontainers-pulsar'
+}

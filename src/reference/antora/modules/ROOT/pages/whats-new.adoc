@@ -17,6 +17,12 @@ Java 17 is still the baseline, but Java 25 is supported.
 [[x7.2-new-components]]
 === New Components
 
+[[x7.2-pulsar]]
+==== Apache Pulsar Channel Adapters
+
+The `spring-integration-pulsar` module provides a message-driven inbound adapter (`PulsarMessageProducer`) and a one-way outbound adapter (`PulsarMessageHandler`) on top of Spring for Apache Pulsar 2.x.
+See xref:pulsar.adoc[Apache Pulsar Support] for more information.
+
 [[x7.2-general-changes]]
 === General Changes
 

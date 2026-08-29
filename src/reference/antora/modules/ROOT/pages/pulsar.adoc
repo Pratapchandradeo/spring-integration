@@ -1,0 +1,141 @@
+[[pulsar]]
+= Apache Pulsar Support
+
+Spring Integration provides inbound and outbound channel adapters for https://pulsar.apache.org/[Apache Pulsar].
+The adapters sit on https://docs.spring.io/spring-pulsar/reference/[Spring for Apache Pulsar] 2.x (`PulsarTemplate` and `PulsarMessageListenerContainer`).
+They do **not** depend on `spring-pulsar-reactive`, which was removed in Spring Pulsar 2.0.
+
+This dependency is required:
+
+[tabs]
+======
+Maven::
++
+[source, xml, subs="normal", role="primary"]
+----
+<dependency>
+    <groupId>org.springframework.integration</groupId>
+    <artifactId>spring-integration-pulsar</artifactId>
+    <version>{project-version}</version>
+</dependency>
+----
+
+Gradle::
++
+[source, groovy, subs="normal", role="secondary"]
+----
+implementation "org.springframework.integration:spring-integration-pulsar:{project-version}"
+----
+======
+
+The adapter classes are named `PulsarMessageProducer` (inbound) and `PulsarMessageHandler` (outbound).
+A “channel adapter” is the logical EIP (endpoint + handler), not a class name.
+
+The outbound handler extends `AbstractReactiveMessageHandler` so it can be used from `IntegrationFlow.handle(...)`.
+Internally it still calls the *imperative* `PulsarTemplate.send` / `sendAsync` APIs.
+
+[[pulsar-outbound]]
+== Outbound Channel Adapter
+
+`PulsarMessageHandler` publishes a Spring Integration `Message` to a Pulsar topic.
+
+[source, java]
+----
+@Bean
+public MessageHandler pulsarOutbound(PulsarTemplate<String> pulsarTemplate) {
+    PulsarMessageHandler<String> handler = new PulsarMessageHandler<>(pulsarTemplate);
+    handler.setTopic("orders");
+    return new ReactiveMessageHandlerAdapter(handler);
+}
+----
+
+Java DSL:
+
+[source, java]
+----
+@Bean
+IntegrationFlow toPulsar(PulsarTemplate<String> pulsarTemplate) {
+    return f -> f.handle(Pulsar.outboundChannelAdapter(pulsarTemplate).topic("orders"));
+}
+----
+
+The topic, key and ordering-key may be literals or SpEL expressions evaluated against the request message.
+When the payload is already a native `org.apache.pulsar.client.api.Message`, its value is sent and Spring Integration headers are not remapped.
+
+`setSync(true)` uses blocking `send()`; the default is `sendAsync()`.
+`sendSuccessChannel` receives the assigned `MessageId`.
+`sendFailureChannel` receives an `ErrorMessage` whose payload is `PulsarSendFailureException`.
+Success, failure and `sendTimeout` apply in both sync and async modes.
+
+Never pass a `ProducerBuilderCustomizer` through the send builder from this handler: that breaks `CachingPulsarProducerFactory` cache keys.
+The handler only uses `withMessageCustomizer`.
+
+[[pulsar-inbound]]
+== Inbound Channel Adapter
+
+`PulsarMessageProducer` is a message-driven inbound adapter.
+It takes a *fully configured* `PulsarMessageListenerContainer` (topic, subscription, schema, ack mode).
+There is no convenience factory that builds a container from only a consumer factory and topic names.
+
+[source, java]
+----
+@Bean
+public PulsarMessageProducer<String> pulsarInbound(PulsarMessageListenerContainer container) {
+    PulsarMessageProducer<String> producer = new PulsarMessageProducer<>(container);
+    producer.setOutputChannelName("fromPulsar");
+    return producer;
+}
+----
+
+Java DSL:
+
+[source, java]
+----
+@Bean
+IntegrationFlow fromPulsar(PulsarMessageListenerContainer container) {
+    return IntegrationFlow.from(Pulsar.inboundChannelAdapter(container))
+            .channel("fromPulsar")
+            .get();
+}
+----
+
+The adapter installs the listener, forces `autoStartup=false`, and starts/stops the container from its own lifecycle.
+Ack mode is read only from `container.getContainerProperties().getAckMode()`.
+
+=== Acknowledgment and error channel
+
+* `AckMode.RECORD` / `AckMode.BATCH` (default BATCH): after a successful `sendMessage`, the container acks.
+* If `errorChannel` is set and the downstream handler throws, `sendMessage` swallows the exception, publishes an `ErrorMessage`, and the listener returns normally -- so RECORD/BATCH **ack**.
+  Use `AckMode.MANUAL` or a `PulsarConsumerErrorHandler` / DLT if you need nack-on-failure.
+* `AckMode.MANUAL`: the Spring Pulsar `Acknowledgement` is copied onto header `pulsar_acknowledgment` (`PulsarIntegrationHeaders.ACKNOWLEDGMENT`).
+  Call `acknowledge()` or `nack()` on that object.
+
+The default `PulsarRawMessageErrorMessageStrategy` puts the native Pulsar message on `PulsarHeaders.RAW_DATA` of the `ErrorMessage`.
+
+=== Pause and shutdown
+
+`pause()` / `resume()` delegate to the container.
+`isPaused()` is a local flag (`AbstractPulsarMessageListenerContainer.isPaused()` is protected).
+`OrderlyShutdownCapable.beforeShutdown()` stops the container.
+
+[[pulsar-headers]]
+== Message Headers
+
+Inbound mapping uses Spring Pulsar's `PulsarHeaderMapper` (`JsonPulsarHeaderMapper` when Jackson 2 is present, otherwise `ToStringPulsarHeaderMapper`).
+See `org.springframework.pulsar.support.PulsarHeaders` for constants such as `TOPIC_NAME`, `MESSAGE_ID`, `KEY`, and `RAW_DATA`.
+
+This module does not add an SI `PulsarHeaders` alias.
+The only SI-specific header is `PulsarIntegrationHeaders.ACKNOWLEDGMENT`.
+
+[[pulsar-not-in-this-version]]
+== Not in this version
+
+The following are intentionally out of the first release:
+
+* XML namespace
+* Inbound / outbound gateways
+* Pulsar-backed `MessageChannel`
+* Pollable `PulsarMessageSource` / `PulsarReader`
+* Batch inbound listener mode
+* Transactions
+* Spring Boot auto-configuration of the adapters (Boot still auto-configures `PulsarTemplate` and listener infrastructure)
