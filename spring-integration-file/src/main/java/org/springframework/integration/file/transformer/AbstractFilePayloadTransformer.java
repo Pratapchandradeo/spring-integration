@@ -21,18 +21,22 @@ import java.io.IOException;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.integration.file.FileHeaders;
+import org.springframework.integration.support.AbstractIntegrationMessageBuilder;
 import org.springframework.integration.support.DefaultMessageBuilderFactory;
 import org.springframework.integration.support.MessageBuilderFactory;
 import org.springframework.integration.support.utils.IntegrationUtils;
 import org.springframework.integration.transformer.Transformer;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.MessagingException;
 import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 /**
  * Base class for transformers that convert a File payload.
@@ -41,12 +45,17 @@ import org.springframework.util.Assert;
  *
  * @author Mark Fisher
  * @author Artem Bilan
+ * @author Pratap Chandra Deo
  */
 public abstract class AbstractFilePayloadTransformer<T> implements Transformer, BeanFactoryAware {
 
 	protected final Log logger = LogFactory.getLog(getClass()); // NOSONAR - final
 
+	private final String defaultContentType;
+
 	private boolean deleteFiles;
+
+	private volatile @Nullable String contentType;
 
 	private volatile MessageBuilderFactory messageBuilderFactory = new DefaultMessageBuilderFactory();
 
@@ -56,12 +65,42 @@ public abstract class AbstractFilePayloadTransformer<T> implements Transformer, 
 	private volatile BeanFactory beanFactory;
 
 	/**
+	 * Create an instance that does not set a default {@code content-type} header.
+	 */
+	protected AbstractFilePayloadTransformer() {
+		this("");
+	}
+
+	/**
+	 * Create an instance with the given default {@code content-type}.
+	 * The default is applied only when the user has not called {@link #setContentType(String)}
+	 * and the inbound message has no {@code content-type} header.
+	 * @param defaultContentType the default content-type; never {@code null}
+	 * @since 7.2
+	 */
+	protected AbstractFilePayloadTransformer(String defaultContentType) {
+		Assert.notNull(defaultContentType, "'defaultContentType' must not be null");
+		this.defaultContentType = defaultContentType;
+	}
+
+	/**
 	 * Specify whether to delete the File after transformation.
 	 * Default is {@code false}.
 	 * @param deleteFiles true to delete the file.
 	 */
 	public void setDeleteFiles(boolean deleteFiles) {
 		this.deleteFiles = deleteFiles;
+	}
+
+	/**
+	 * Set the {@code content-type} header value.
+	 * A {@code null} value clears the user setting so the transformer default is used again.
+	 * An empty string suppresses setting the header.
+	 * @param contentType the content type, or {@code null} to restore the default
+	 * @since 7.2
+	 */
+	public void setContentType(@Nullable String contentType) {
+		this.contentType = (contentType != null) ? contentType.trim() : null;
 	}
 
 	@Override
@@ -86,13 +125,14 @@ public abstract class AbstractFilePayloadTransformer<T> implements Transformer, 
 			Assert.isInstanceOf(File.class, payload, "Message payload must be of type [java.io.File]");
 			File file = (File) payload;
 			T result = transformFile(file);
-			Message<?> transformedMessage =
+			AbstractIntegrationMessageBuilder<?> builder =
 					getMessageBuilderFactory()
 							.withPayload(result)
 							.copyHeaders(message.getHeaders())
 							.setHeaderIfAbsent(FileHeaders.ORIGINAL_FILE, file)
-							.setHeaderIfAbsent(FileHeaders.FILENAME, file.getName())
-							.build();
+							.setHeaderIfAbsent(FileHeaders.FILENAME, file.getName());
+			applyContentType(builder, message.getHeaders());
+			Message<?> transformedMessage = builder.build();
 			if (this.deleteFiles && !file.delete() && this.logger.isWarnEnabled()) {
 				this.logger.warn("failed to delete File '" + file + "'");
 			}
@@ -100,6 +140,18 @@ public abstract class AbstractFilePayloadTransformer<T> implements Transformer, 
 		}
 		catch (Exception ex) {
 			throw new MessagingException(message, "failed to transform File Message", ex);
+		}
+	}
+
+	private void applyContentType(AbstractIntegrationMessageBuilder<?> builder, MessageHeaders headers) {
+		if (this.contentType != null) {
+			if (StringUtils.hasLength(this.contentType)) {
+				builder.setHeader(MessageHeaders.CONTENT_TYPE, this.contentType);
+			}
+			return;
+		}
+		if (!headers.containsKey(MessageHeaders.CONTENT_TYPE) && StringUtils.hasLength(this.defaultContentType)) {
+			builder.setHeader(MessageHeaders.CONTENT_TYPE, this.defaultContentType);
 		}
 	}
 

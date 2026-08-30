@@ -26,6 +26,26 @@
 		<si:poller fixed-delay="100"/>
 	</file:file-to-string-transformer>
 
+	<si:channel id="emptyInput"/>
+
+	<file:file-to-string-transformer id="emptyContentTypeTransformer"
+			input-channel="emptyInput"
+			output-channel="output"
+			content-type=""/>
+
+	<si:channel id="overriddenInput"/>
+
+	<file:file-to-string-transformer id="overriddenContentTypeTransformer"
+			input-channel="overriddenInput"
+			output-channel="output"
+			content-type="text/xml"/>
+
+	<si:channel id="bytesInput"/>
+
+	<file:file-to-bytes-transformer id="bytesTransformer"
+			input-channel="bytesInput"
+			output-channel="output"/>
+
 	<context:property-placeholder location="org/springframework/integration/file/config/fileToStringTransformerParserTests.properties"/>
 
 </beans>

@@ -9,3 +9,9 @@
 
 The `spring-integration-syslog` module now provides a UDP/TCP outbound channel adapter, XML namespace support, and a Java DSL factory (`Syslog.outboundAdapter`).
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
+
+[[x7.2-history-file-changes]]
+== File Support Changes
+
+The `FileToStringTransformer` and `FileToByteArrayTransformer` now populate the `content-type` message header (`text/plain` and `application/octet-stream` by default).
+See xref:file/transforming.adoc[] for more information.

@@ -27,6 +27,7 @@ import org.springframework.util.StringUtils;
  * Base class for File payload transformer parsers.
  *
  * @author Mark Fisher
+ * @author Pratap Chandra Deo
  */
 public abstract class AbstractFilePayloadTransformerParser extends AbstractTransformerParser {
 
@@ -35,6 +36,9 @@ public abstract class AbstractFilePayloadTransformerParser extends AbstractTrans
 		String deleteFiles = element.getAttribute("delete-files");
 		if (StringUtils.hasText(deleteFiles)) {
 			builder.addPropertyValue("deleteFiles", deleteFiles);
+		}
+		if (element.hasAttribute("content-type")) {
+			builder.addPropertyValue("contentType", element.getAttribute("content-type"));
 		}
 		this.postProcessTransformer(element, parserContext, builder);
 	}

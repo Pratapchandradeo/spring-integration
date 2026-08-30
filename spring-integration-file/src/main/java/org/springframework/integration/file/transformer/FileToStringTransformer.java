@@ -26,16 +26,29 @@ import java.nio.charset.Charset;
 
 import org.springframework.util.Assert;
 import org.springframework.util.FileCopyUtils;
+import org.springframework.util.MimeTypeUtils;
 
 /**
  * A payload transformer that copies a File's contents to a String.
+ * <p>Starting with version 7.2, this transformer sets the {@code content-type}
+ * header to {@code text/plain} when the inbound message does not already have
+ * that header and the user has not configured a value via
+ * {@link #setContentType(String)}.
  *
  * @author Mark Fisher
  * @author Gary Russell
+ * @author Pratap Chandra Deo
  */
 public class FileToStringTransformer extends AbstractFilePayloadTransformer<String> {
 
 	private volatile Charset charset = Charset.defaultCharset();
+
+	/**
+	 * Create an instance that defaults the {@code content-type} header to {@code text/plain}.
+	 */
+	public FileToStringTransformer() {
+		super(MimeTypeUtils.TEXT_PLAIN_VALUE);
+	}
 
 	/**
 	 * Set the charset name to use when copying the File to a String.

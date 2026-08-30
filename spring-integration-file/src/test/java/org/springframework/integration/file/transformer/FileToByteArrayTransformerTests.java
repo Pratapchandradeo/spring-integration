@@ -20,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHeaders;
+import org.springframework.util.MimeTypeUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Alex Peters
  * @author Gunnar Hillert
  * @author Artem Bilan
+ * @author Pratap Chandra Deo
  */
 public class FileToByteArrayTransformerTests extends
 		AbstractFilePayloadTransformerTests<FileToByteArrayTransformer> {
@@ -45,6 +48,13 @@ public class FileToByteArrayTransformerTests extends
 		assertThat(result.getPayload())
 				.isInstanceOf(byte[].class)
 				.isEqualTo(SAMPLE_CONTENT.getBytes(DEFAULT_ENCODING));
+	}
+
+	@Test
+	public void transform_withDefaultContentType() {
+		Message<?> result = transformer.transform(message);
+		assertThat(result.getHeaders().get(MessageHeaders.CONTENT_TYPE))
+				.isEqualTo(MimeTypeUtils.APPLICATION_OCTET_STREAM_VALUE);
 	}
 
 }

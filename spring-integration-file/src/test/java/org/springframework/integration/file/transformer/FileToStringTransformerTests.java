@@ -19,13 +19,17 @@ package org.springframework.integration.file.transformer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.integration.support.MessageBuilder;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHeaders;
+import org.springframework.util.MimeTypeUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * @author Alex Peters
  * @author Artem Bilan
+ * @author Pratap Chandra Deo
  */
 public class FileToStringTransformerTests extends
 		AbstractFilePayloadTransformerTests<FileToStringTransformer> {
@@ -54,6 +58,58 @@ public class FileToStringTransformerTests extends
 		assertThat(result.getPayload())
 				.isInstanceOf(String.class)
 				.isNotEqualTo(SAMPLE_CONTENT);
+	}
+
+	@Test
+	public void transform_withDefaultContentType() {
+		Message<?> result = transformer.transform(message);
+		assertThat(result.getHeaders().get(MessageHeaders.CONTENT_TYPE))
+				.isEqualTo(MimeTypeUtils.TEXT_PLAIN_VALUE);
+	}
+
+	@Test
+	public void transform_preservesInboundContentType() {
+		this.message = MessageBuilder.fromMessage(this.message)
+				.setHeader(MessageHeaders.CONTENT_TYPE, "text/xml")
+				.build();
+		Message<?> result = transformer.transform(message);
+		assertThat(result.getHeaders().get(MessageHeaders.CONTENT_TYPE)).isEqualTo("text/xml");
+	}
+
+	@Test
+	public void transform_userContentTypeOverridesInbound() {
+		transformer.setContentType("text/csv");
+		this.message = MessageBuilder.fromMessage(this.message)
+				.setHeader(MessageHeaders.CONTENT_TYPE, "text/xml")
+				.build();
+		Message<?> result = transformer.transform(message);
+		assertThat(result.getHeaders().get(MessageHeaders.CONTENT_TYPE)).isEqualTo("text/csv");
+	}
+
+	@Test
+	public void transform_emptyContentTypeSuppressesDefault() {
+		transformer.setContentType("");
+		Message<?> result = transformer.transform(message);
+		assertThat(result.getHeaders().containsKey(MessageHeaders.CONTENT_TYPE)).isFalse();
+	}
+
+	@Test
+	public void transform_emptyContentTypeDoesNotRemoveInbound() {
+		transformer.setContentType("");
+		this.message = MessageBuilder.fromMessage(this.message)
+				.setHeader(MessageHeaders.CONTENT_TYPE, "text/xml")
+				.build();
+		Message<?> result = transformer.transform(message);
+		assertThat(result.getHeaders().get(MessageHeaders.CONTENT_TYPE)).isEqualTo("text/xml");
+	}
+
+	@Test
+	public void transform_nullContentTypeRestoresDefault() {
+		transformer.setContentType("text/csv");
+		transformer.setContentType(null);
+		Message<?> result = transformer.transform(message);
+		assertThat(result.getHeaders().get(MessageHeaders.CONTENT_TYPE))
+				.isEqualTo(MimeTypeUtils.TEXT_PLAIN_VALUE);
 	}
 
 }

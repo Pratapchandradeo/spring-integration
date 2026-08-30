@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationContext;
 import org.springframework.integration.endpoint.PollingConsumer;
 import org.springframework.integration.test.util.TestUtils;
 import org.springframework.test.annotation.DirtiesContext;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Gary Russell
  * @author Artem Bilan
  * @author Glenn Renfro
+ * @author Pratap Chandra Deo
  */
 @SpringJUnitConfig
 @DirtiesContext
@@ -41,9 +43,35 @@ public class FileToStringTransformerParserTests {
 	@Qualifier("transformer")
 	PollingConsumer endpoint;
 
+	@Autowired
+	ApplicationContext context;
+
 	@Test
 	public void checkDeleteFilesValue() {
 		assertThat(TestUtils.<Boolean>getPropertyValue(this.endpoint, "handler.transformer.deleteFiles")).isTrue();
+	}
+
+	@Test
+	public void omittedContentTypeAttributeLeavesUserValueUnset() {
+		assertThat(TestUtils.<String>getPropertyValue(this.endpoint, "handler.transformer.contentType")).isNull();
+	}
+
+	@Test
+	public void emptyContentTypeAttribute() {
+		assertThat(TestUtils.<String>getPropertyValue(this.context.getBean("emptyContentTypeTransformer"),
+				"handler.transformer.contentType")).isEmpty();
+	}
+
+	@Test
+	public void overriddenContentTypeAttribute() {
+		assertThat(TestUtils.<String>getPropertyValue(this.context.getBean("overriddenContentTypeTransformer"),
+				"handler.transformer.contentType")).isEqualTo("text/xml");
+	}
+
+	@Test
+	public void bytesTransformerOmitsContentTypeAttribute() {
+		assertThat(TestUtils.<String>getPropertyValue(this.context.getBean("bytesTransformer"),
+				"handler.transformer.contentType")).isNull();
 	}
 
 }

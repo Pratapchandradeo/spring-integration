@@ -29,6 +29,12 @@ See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] fo
 The `DefaultErrorMessageStrategy` now preserves the original headers when building the `ErrorMessage`.
 See xref:error-handling.adoc[] for more information.
 
+[[x7.2-file-changes]]
+=== File Support Changes
+
+The `FileToStringTransformer` and `FileToByteArrayTransformer` now populate the `content-type` message header (`text/plain` and `application/octet-stream` by default).
+See xref:file/transforming.adoc[] for more information.
+
 [[x7.2-amqp-changes]]
 === AMQP Support Changes
 

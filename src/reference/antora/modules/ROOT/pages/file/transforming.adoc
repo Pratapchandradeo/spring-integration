@@ -26,8 +26,22 @@ To configure file-specific transformers, you can use the appropriate elements fr
 
 <int-file:file-to-string-transformer input-channel="input" output-channel="output"
     delete-files="true" charset="UTF-8"/>
+
+<int-file:file-to-string-transformer input-channel="csvInput" output-channel="csvOutput"
+    content-type="text/csv"/>
 ----
 
 The `delete-files` option signals to the transformer that it should delete the inbound file after the transformation is complete.
 This is in no way a replacement for using an `AcceptOnceFileListFilter` when the `FileReadingMessageSource` is being used in a multithreaded environment (such as when you use Spring Integration in general).
+
+[IMPORTANT]
+====
+Starting with version 7.2, `FileToStringTransformer` sets the `content-type` header to `text/plain` by default if the input message does not already have that header.
+`FileToByteArrayTransformer` sets it to `application/octet-stream`.
+
+If you wish to set the `content-type` header to some other value, or explicitly overwrite an existing header, use the `content-type` attribute or `setContentType(String)`.
+If you wish to suppress the default, set the `content-type` attribute (or call `setContentType(String)`) to an empty string (`""`).
+Doing so results in a message with no `content-type` header, unless such a header was present on the input message.
+Calling `setContentType(null)` clears the user value so the transformer default is used again.
+====
 

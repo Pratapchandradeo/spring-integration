@@ -703,6 +703,20 @@ Only files matching this regular expression will be picked up by this adapter.
 				</xsd:documentation>
 			</xsd:annotation>
 		</xsd:attribute>
+		<xsd:attribute name="content-type" use="optional">
+			<xsd:annotation>
+				<xsd:documentation><![CDATA[
+					Set the 'content-type' Message header. When a 'content-type' header is already present
+					on the input message, the transformer overrides that value only if this attribute is
+					explicitly set to a non-empty value.
+					If this attribute is omitted, FileToStringTransformer sets the header to "text/plain"
+					and FileToByteArrayTransformer sets it to "application/octet-stream" when the input
+					message has no 'content-type' header.
+					Setting the attribute to an empty string ("") suppresses the default without removing
+					an existing inbound header.
+				]]></xsd:documentation>
+			</xsd:annotation>
+		</xsd:attribute>
 	</xsd:complexType>
 
 	<xsd:element name="splitter">
