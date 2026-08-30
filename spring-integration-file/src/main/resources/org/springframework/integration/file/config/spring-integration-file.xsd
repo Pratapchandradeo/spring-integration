@@ -205,6 +205,155 @@ Only files matching this regular expression will be picked up by this adapter.
 		</xsd:restriction>
 	</xsd:simpleType>
 
+	<xsd:element name="message-driven-inbound-channel-adapter">
+		<xsd:annotation>
+			<xsd:documentation>
+				Configures a message-driven inbound channel adapter
+				('org.springframework.integration.file.inbound.FileWatchingMessageProducer')
+				that watches a directory with a Java NIO WatchService and sends Messages
+				whose payloads are instances of java.io.File. A poller is not used.
+			</xsd:documentation>
+		</xsd:annotation>
+		<xsd:complexType>
+			<xsd:choice minOccurs="0" maxOccurs="1">
+				<xsd:element ref="locker"/>
+				<xsd:element ref="nio-locker"/>
+			</xsd:choice>
+			<xsd:attributeGroup ref="integration:channelAdapterAttributes"/>
+			<xsd:attribute name="directory" type="xsd:string" use="required">
+				<xsd:annotation>
+					<xsd:documentation><![CDATA[Specifies the input directory to watch, e.g.:
+                    directory="file:/absolute/input" or directory="file:relative/input"]]></xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="filter" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation><![CDATA[
+						Specify a FileListFilter to be used. By default, an AcceptOnceFileListFilter is used,
+						which ensures files are picked up only once from the directory.
+
+						You can also apply multiple filters by referencing a CompositeFileListFilter.
+					]]></xsd:documentation>
+					<xsd:appinfo>
+						<tool:annotation kind="ref">
+							<tool:expected-type type="org.springframework.integration.file.filters.FileListFilter"/>
+						</tool:annotation>
+					</xsd:appinfo>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="filter-expression" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation><![CDATA[
+						The SpEL expression to evaluate against file to accept it for processing or not.
+						Mutually exclusive with 'filter' attribute.
+					]]></xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="filename-pattern" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation>
+						Only files matching this ant style path will be picked up by this adapter.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="filename-regex" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation>
+						Only files matching this regular expression will be picked up by this adapter.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="watch-events" default="CREATE">
+				<xsd:annotation>
+					<xsd:documentation>
+						Comma-separated value for the 'FileReadingMessageSource.WatchEventType's
+						to specify which kinds of file system events the 'WatchService' will listen to.
+					</xsd:documentation>
+				</xsd:annotation>
+				<xsd:simpleType>
+					<xsd:union memberTypes="watchEventType xsd:string"/>
+				</xsd:simpleType>
+			</xsd:attribute>
+			<xsd:attribute name="watch-max-depth" type="xsd:int">
+				<xsd:annotation>
+					<xsd:documentation>
+						The maximum depth for Files.walkFileTree when registering directories.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="ignore-hidden">
+				<xsd:annotation>
+					<xsd:documentation><![CDATA[
+					A boolean flag indicating whether hidden files shall be ignored.
+					If set to 'false', hidden files will be processed. If not specified,
+					this value will default to 'true' and an 'IgnoreHiddenFileListFilter'
+					will be added.
+				]]></xsd:documentation>
+				</xsd:annotation>
+				<xsd:simpleType>
+					<xsd:union memberTypes="xsd:boolean xsd:string"/>
+				</xsd:simpleType>
+			</xsd:attribute>
+			<xsd:attribute name="prevent-duplicates" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation><![CDATA[
+	A boolean flag indicating whether duplicates should be prevented.
+					]]></xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="auto-create-directory" type="xsd:string" default="true">
+				<xsd:annotation>
+					<xsd:documentation>
+						Specify whether to automatically create the source directory if it does not yet exist when this
+						adapter is being initialized. The default value is 'true'.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="scan-existing-files" default="true">
+				<xsd:annotation>
+					<xsd:documentation>
+						Whether to emit messages for files that already exist when the adapter starts.
+						The default value is 'true'.
+					</xsd:documentation>
+				</xsd:annotation>
+				<xsd:simpleType>
+					<xsd:union memberTypes="xsd:boolean xsd:string"/>
+				</xsd:simpleType>
+			</xsd:attribute>
+			<xsd:attribute name="pending-retry-delay" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation>
+						How long to wait between retries of files deferred by a discard-aware filter,
+						in milliseconds. Default 500.
+					</xsd:documentation>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="task-executor" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation>
+						Specify a TaskExecutor for the watch loop. Defaults to a SimpleAsyncTaskExecutor.
+					</xsd:documentation>
+					<xsd:appinfo>
+						<tool:annotation kind="ref">
+							<tool:expected-type type="org.springframework.core.task.TaskExecutor"/>
+						</tool:annotation>
+					</xsd:appinfo>
+				</xsd:annotation>
+			</xsd:attribute>
+			<xsd:attribute name="error-channel" type="xsd:string">
+				<xsd:annotation>
+					<xsd:documentation>
+						Specify the channel to which error messages are sent.
+					</xsd:documentation>
+					<xsd:appinfo>
+						<tool:annotation kind="ref">
+							<tool:expected-type type="org.springframework.messaging.MessageChannel"/>
+						</tool:annotation>
+					</xsd:appinfo>
+				</xsd:annotation>
+			</xsd:attribute>
+		</xsd:complexType>
+	</xsd:element>
 
 	<xsd:element name="outbound-channel-adapter">
 		<xsd:annotation>

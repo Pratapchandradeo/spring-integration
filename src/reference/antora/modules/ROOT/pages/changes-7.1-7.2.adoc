@@ -9,3 +9,9 @@
 
 The `spring-integration-syslog` module now provides a UDP/TCP outbound channel adapter, XML namespace support, and a Java DSL factory (`Syslog.outboundAdapter`).
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
+
+[[x7.2-history-file-message-driven]]
+=== Message-Driven File Inbound Channel Adapter
+
+The `spring-integration-file` module now provides a message-driven inbound channel adapter (`FileWatchingMessageProducer`), XML namespace support (`<int-file:message-driven-inbound-channel-adapter/>`), and a Java DSL factory (`Files.messageDrivenInboundAdapter`).
+See xref:file/reading.adoc#file-message-driven-inbound[Message-Driven File Inbound Channel Adapter] for more information.

@@ -28,7 +28,7 @@ implementation "org.springframework.integration:spring-integration-file:{project
 
 It provides a namespace that enables elements defining channel adapters dedicated to files and support for transformers that can read file contents into strings or byte arrays.
 
-This section explains the workings of `FileReadingMessageSource` and `FileWritingMessageHandler` and how to configure them as beans.
+This section explains the workings of `FileReadingMessageSource`, `FileWatchingMessageProducer`, and `FileWritingMessageHandler` and how to configure them as beans.
 It also discusses the support for dealing with files through file-specific implementations of `Transformer`.
 Finally, it explains the file-specific namespace.
 

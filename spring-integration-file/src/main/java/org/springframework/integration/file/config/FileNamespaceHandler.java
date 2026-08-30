@@ -23,6 +23,7 @@ import org.springframework.integration.config.xml.AbstractIntegrationNamespaceHa
  *
  * @author Iwein Fuld
  * @author Mark Fisher
+ * @author Pratap Chandra Deo
  */
 public class FileNamespaceHandler extends AbstractIntegrationNamespaceHandler {
 
@@ -34,6 +35,8 @@ public class FileNamespaceHandler extends AbstractIntegrationNamespaceHandler {
 		registerBeanDefinitionParser("file-to-string-transformer", new FileToStringTransformerParser());
 		registerBeanDefinitionParser("file-to-bytes-transformer", new FileToByteArrayTransformerParser());
 		registerBeanDefinitionParser("tail-inbound-channel-adapter", new FileTailInboundChannelAdapterParser());
+		registerBeanDefinitionParser("message-driven-inbound-channel-adapter",
+				new FileMessageDrivenInboundChannelAdapterParser());
 		registerBeanDefinitionParser("splitter", new FileSplitterParser());
 	}
 

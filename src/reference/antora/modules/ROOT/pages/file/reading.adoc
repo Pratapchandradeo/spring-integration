@@ -355,6 +355,76 @@ Starting with version 6.1, the `FileReadingMessageSource` exposes two new `Watch
 * `watchMaxDepth` - an argument for the `Files.walkFileTree(Path root, Set attributes, int maxDepth, FileVisitor visitor)` API;
 * `watchDirPredicate` - a `Predicate<Path>` to test if a directory in the scanned tree should be walked and registered with the `WatchService` and the configured watch event kinds.
 
+[[file-message-driven-inbound]]
+== Message-Driven File Inbound Channel Adapter
+
+Starting with version 7.2, `FileWatchingMessageProducer` is a message-driven alternative to `FileReadingMessageSource`.
+It extends `MessageProducerSupport` and watches the directory with a `WatchService` on a dedicated thread.
+While idle, that thread blocks on `WatchService.take()` and publishes a `Message<File>` as soon as an eligible event arrives.
+A poller is not used.
+
+Use this adapter when you want file-system events to drive the flow.
+Keep `FileReadingMessageSource` with `use-watch-service="true"` when you still want polling semantics (`max-messages-per-poll`, poller advice, and transaction boundaries).
+
+The adapter walks the tree on start, registers watches (including new subdirectories), and, by default, emits messages for files that already exist (`scanExistingFiles`, default `true`).
+`CREATE`, `MODIFY`, and `DELETE` events are supported through `watchEvents` (default `CREATE`).
+`DELETE` resets a `ResettableFileListFilter` (so the same name can be accepted again) and does not produce a message.
+`OVERFLOW` re-walks the watched tree.
+
+The same `FileListFilter` and `FileLocker` types as the polling inbound adapter are supported.
+The default filter is an `IgnoreHiddenFileListFilter` composed with an `AcceptOnceFileListFilter`.
+If a `DiscardAwareFileListFilter` (for example `LastModifiedFileListFilter`) defers a file, the adapter retries it after `pendingRetryDelay` (default 500ms) and uses `WatchService.poll(timeout)` until the pending set is empty.
+
+Each message carries the usual file headers plus `FileHeaders.WATCH_EVENT` (`file_watchEvent`) with one of `INITIAL`, `CREATE`, or `MODIFY`.
+
+The following example configures the adapter with Java configuration:
+
+[source, java]
+----
+@Bean
+public MessageChannel fileInputChannel() {
+    return new DirectChannel();
+}
+
+@Bean
+public FileWatchingMessageProducer fileWatchingMessageProducer() {
+    FileWatchingMessageProducer producer = new FileWatchingMessageProducer();
+    producer.setDirectory(new File(INBOUND_PATH));
+    producer.setOutputChannel(fileInputChannel());
+    producer.setWatchEvents(FileReadingMessageSource.WatchEventType.CREATE,
+            FileReadingMessageSource.WatchEventType.MODIFY);
+    return producer;
+}
+----
+
+The following example uses the Java DSL.
+Note that `IntegrationFlow.from(...)` has no poller:
+
+[source, java]
+----
+@Bean
+public IntegrationFlow fileWatchingFlow() {
+    return IntegrationFlow
+            .from(Files.messageDrivenInboundAdapter(new File(INBOUND_PATH))
+                    .watchEvents(FileReadingMessageSource.WatchEventType.CREATE)
+                    .autoCreateDirectory(true))
+            .channel("fileInputChannel")
+            .get();
+}
+----
+
+The following example uses XML.
+The element does not accept a nested `<int:poller/>`:
+
+[source, xml]
+----
+<int-file:message-driven-inbound-channel-adapter
+    id="watchFiles"
+    directory="${input.directory}"
+    channel="fileInputChannel"
+    watch-events="CREATE,MODIFY"/>
+----
+
 [[limiting-memory-consumption]]
 == Limiting Memory Consumption
 

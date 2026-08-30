@@ -23,6 +23,7 @@ package org.springframework.integration.file;
  * @author Mark Fisher
  * @author Gary Russell
  * @author Artem Bilan
+ * @author Pratap Chandra Deo
  */
 public abstract class FileHeaders {
 
@@ -61,5 +62,13 @@ public abstract class FileHeaders {
 	 * A remote host/port the file has been polled from.
 	 */
 	public static final String REMOTE_HOST_PORT = PREFIX + "remoteHostPort";
+
+	/**
+	 * The {@link java.nio.file.WatchEvent} kind that caused a
+	 * {@link org.springframework.integration.file.inbound.FileWatchingMessageProducer}
+	 * to emit the message: {@code CREATE}, {@code MODIFY}, or {@code INITIAL}.
+	 * @since 7.2
+	 */
+	public static final String WATCH_EVENT = PREFIX + "watchEvent";
 
 }

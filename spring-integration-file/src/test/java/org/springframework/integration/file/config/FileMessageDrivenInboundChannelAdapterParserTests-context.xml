@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+	   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	   xmlns:int="http://www.springframework.org/schema/integration"
+	   xmlns:int-file="http://www.springframework.org/schema/integration/file"
+	   xmlns:context="http://www.springframework.org/schema/context"
+	   xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
+		http://www.springframework.org/schema/integration https://www.springframework.org/schema/integration/spring-integration.xsd
+		http://www.springframework.org/schema/integration/file https://www.springframework.org/schema/integration/file/spring-integration-file.xsd
+		http://www.springframework.org/schema/context https://www.springframework.org/schema/context/spring-context.xsd">
+
+	<context:property-placeholder/>
+
+	<int:channel id="watchFiles"/>
+
+	<int:channel id="watchErrors"/>
+
+	<bean id="customFilter"
+		  class="org.springframework.integration.file.filters.AcceptAllFileListFilter"/>
+
+	<bean id="exec" class="org.springframework.core.task.SimpleAsyncTaskExecutor"/>
+
+	<int-file:message-driven-inbound-channel-adapter
+			id="defaultWatch"
+			directory="${java.io.tmpdir}"
+			channel="watchFiles"
+			auto-startup="false"/>
+
+	<int-file:message-driven-inbound-channel-adapter
+			id="customWatch"
+			directory="${java.io.tmpdir}"
+			channel="watchFiles"
+			error-channel="watchErrors"
+			filter="customFilter"
+			watch-events="MODIFY,DELETE"
+			watch-max-depth="2"
+			scan-existing-files="false"
+			auto-create-directory="false"
+			pending-retry-delay="250"
+			task-executor="exec"
+			auto-startup="false"
+			phase="123">
+		<int-file:nio-locker/>
+	</int-file:message-driven-inbound-channel-adapter>
+
+</beans>

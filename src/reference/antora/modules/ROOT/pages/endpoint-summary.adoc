@@ -83,7 +83,7 @@ The following table summarizes the various endpoints with quick links to the app
 | N
 
 | *File*
-| xref:file/reading.adoc[Reading Files] and xref:file/reading.adoc#file-tailing['tail'ing Files]
+| xref:file/reading.adoc[Reading Files], xref:file/reading.adoc#file-message-driven-inbound[Message-Driven File Inbound], and xref:file/reading.adoc#file-tailing['tail'ing Files]
 | xref:file/writing.adoc[Writing files]
 | N
 | xref:file/writing.adoc[Writing files]

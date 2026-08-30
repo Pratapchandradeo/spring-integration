@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.expression.Expression;
 import org.springframework.integration.expression.SupplierExpression;
 import org.springframework.integration.expression.ValueExpression;
+import org.springframework.integration.file.inbound.FileWatchingMessageProducer;
 import org.springframework.integration.file.transformer.FileToByteArrayTransformer;
 import org.springframework.integration.file.transformer.FileToStringTransformer;
 import org.springframework.messaging.Message;
@@ -34,6 +35,7 @@ import org.springframework.messaging.Message;
  * The Spring Integration File components Factory.
  *
  * @author Artem Bilan
+ * @author Pratap Chandra Deo
  *
  * @since 5.0
  */
@@ -166,6 +168,41 @@ public abstract class Files {
 	 */
 	public static TailAdapterSpec tailAdapter(File file) {
 		return new TailAdapterSpec().file(file);
+	}
+
+	/**
+	 * Create a {@link FileWatchingMessageProducerSpec} for a message-driven file inbound adapter.
+	 * The adapter watches the directory with a {@link java.nio.file.WatchService} and does not
+	 * require a poller.
+	 * @param directory the directory to watch.
+	 * @return the {@link FileWatchingMessageProducerSpec} instance.
+	 * @since 7.2
+	 */
+	public static FileWatchingMessageProducerSpec messageDrivenInboundAdapter(File directory) {
+		return new FileWatchingMessageProducerSpec(new FileWatchingMessageProducer())
+				.directory(directory);
+	}
+
+	/**
+	 * Create a {@link FileWatchingMessageProducerSpec} for a message-driven file inbound adapter.
+	 * @param directorySupplier the supplier for the directory to watch.
+	 * @return the {@link FileWatchingMessageProducerSpec} instance.
+	 * @since 7.2
+	 */
+	public static FileWatchingMessageProducerSpec messageDrivenInboundAdapter(Supplier<File> directorySupplier) {
+		return new FileWatchingMessageProducerSpec(new FileWatchingMessageProducer())
+				.directory(new SupplierExpression<>(directorySupplier));
+	}
+
+	/**
+	 * Create a {@link FileWatchingMessageProducerSpec} for a message-driven file inbound adapter.
+	 * @param directoryExpression the SpEL expression for the directory to watch.
+	 * @return the {@link FileWatchingMessageProducerSpec} instance.
+	 * @since 7.2
+	 */
+	public static FileWatchingMessageProducerSpec messageDrivenInboundAdapter(Expression directoryExpression) {
+		return new FileWatchingMessageProducerSpec(new FileWatchingMessageProducer())
+				.directory(directoryExpression);
 	}
 
 	/**
