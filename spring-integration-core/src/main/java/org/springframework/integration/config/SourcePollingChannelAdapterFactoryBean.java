@@ -48,6 +48,7 @@ import org.springframework.util.StringUtils;
  * @author Gary Russell
  * @author Artem Bilan
  * @author Christian Tzolov
+ * @author Pratap Chandra Deo
  */
 public class SourcePollingChannelAdapterFactoryBean implements FactoryBean<SourcePollingChannelAdapter>,
 		BeanFactoryAware, BeanNameAware, BeanClassLoaderAware, InitializingBean, SmartLifecycle, DisposableBean {
@@ -224,7 +225,14 @@ public class SourcePollingChannelAdapterFactoryBean implements FactoryBean<Sourc
 			}
 			spca.setTaskExecutor(this.pollerMetadata.getTaskExecutor());
 			spca.setAdviceChain(this.pollerMetadata.getAdviceChain());
-			spca.setTrigger(this.pollerMetadata.getTrigger());
+			if (this.pollerMetadata.getPollingStrategy() != null) {
+				Assert.isNull(this.pollerMetadata.getTrigger(),
+						"A PollingStrategy and a Trigger are mutually exclusive");
+				spca.setPollingStrategy(this.pollerMetadata.getPollingStrategy());
+			}
+			else {
+				spca.setTrigger(this.pollerMetadata.getTrigger());
+			}
 			spca.setErrorHandler(this.pollerMetadata.getErrorHandler());
 			spca.setBeanClassLoader(this.beanClassLoader);
 			if (this.autoStartup != null) {

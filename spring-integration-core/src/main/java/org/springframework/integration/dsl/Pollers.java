@@ -21,6 +21,7 @@ import java.util.TimeZone;
 
 import org.jspecify.annotations.Nullable;
 
+import org.springframework.integration.scheduling.PollingStrategy;
 import org.springframework.scheduling.Trigger;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.scheduling.support.PeriodicTrigger;
@@ -32,6 +33,7 @@ import org.springframework.scheduling.support.PeriodicTrigger;
  *
  * @author Artem Bilan
  * @author Gary Russell
+ * @author Pratap Chandra Deo
  *
  * @since 5.0
  */
@@ -177,6 +179,18 @@ public final class Pollers {
 	 */
 	public static PollerSpec trigger(Trigger trigger) {
 		return new PollerSpec(trigger);
+	}
+
+	/**
+	 * Create a {@link PollerSpec} based on the provided {@link PollingStrategy}.
+	 * The strategy replaces the trigger and is also installed as receive advice.
+	 * @param pollingStrategy the strategy to use.
+	 * @return the {@link PollerSpec}
+	 * @since 7.2
+	 * @see PollingStrategy
+	 */
+	public static PollerSpec strategy(PollingStrategy pollingStrategy) {
+		return new PollerSpec(pollingStrategy);
 	}
 
 	private Pollers() {

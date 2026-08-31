@@ -262,6 +262,72 @@ This works only if the advice is called on the poller thread.
 It does not work if the poller has a `task-executor`.
 To use this advice where you wish to use async operations after the result of a poll, do the async handoff later, perhaps by using an `ExecutorChannel`.
 
+[[polling-strategy]]
+=== `PollingStrategy`
+
+Version 7.2 introduced `PollingStrategy` as a single object that replaces both the trigger and the receive-advice pairing shown above.
+The next execution time can depend on the last poll result, not only on timestamps.
+
+When a strategy is configured, the framework installs a `PollingStrategyAdvice` as the poller's trigger and as a `ReceiveMessageAdvice`.
+A `PollingStrategy` and a `Trigger` (`fixed-delay`, `fixed-rate`, `cron`, or `trigger`) are mutually exclusive.
+The existing `ReceiveMessageAdvice` API remains available when you only need before/after `receive()` hooks and already have a separate trigger.
+
+The built-in `ActiveIdlePollingStrategy` polls at one rate when the previous poll returned a message and another when it did not:
+
+[source, java]
+----
+@Bean
+public IntegrationFlow inbound(MessageSource<?> source) {
+    ActiveIdlePollingStrategy strategy =
+            new ActiveIdlePollingStrategy(Duration.ofMillis(200), Duration.ofSeconds(10));
+    return IntegrationFlow.from(source, e -> e.poller(Pollers.strategy(strategy)))
+            .channel("process")
+            .get();
+}
+----
+
+[source, xml]
+----
+<int:inbound-channel-adapter channel="process" ref="source">
+    <int:poller polling-strategy="activeIdleStrategy"/>
+</int:inbound-channel-adapter>
+
+<bean id="activeIdleStrategy"
+      class="org.springframework.integration.scheduling.ActiveIdlePollingStrategy">
+    <constructor-arg value="200"/>
+    <constructor-arg value="10000"/>
+</bean>
+----
+
+The same strategy can be referenced from `@Poller`:
+
+[source,java]
+----
+@InboundChannelAdapter(channel = "process", poller = @Poller(pollingStrategy = "activeIdleStrategy"))
+public String poll() {
+    return "foo";
+}
+----
+
+A custom strategy can change the interval from the last message:
+
+[source, java]
+----
+PollingStrategy byPayload = (triggerContext, lastMessage) -> {
+    Duration delay = (lastMessage != null && "urgent".equals(lastMessage.getPayload()))
+            ? Duration.ofMillis(50)
+            : Duration.ofSeconds(5);
+    Instant completion = triggerContext.lastCompletion();
+    return (completion != null ? completion : triggerContext.getClock().instant()).plus(delay);
+};
+----
+
+.Important: Async Handoff
+IMPORTANT: A `PollingStrategy` modifies the next poll based on the `receive()` result.
+This works only if the advice is called on the poller thread.
+It does not work if the poller has a `task-executor`.
+To use a strategy where you wish to use async operations after the result of a poll, do the async handoff later, perhaps by using an `ExecutorChannel`.
+
 [[messagesource-only-advices]]
 === MessageSource-only Advices
 

@@ -16,6 +16,23 @@ public PollerSpec poller() {
 
 See https://docs.spring.io/spring-integration/api/org/springframework/integration/dsl/Pollers.html[`Pollers`] and https://docs.spring.io/spring-integration/api/org/springframework/integration/dsl/PollerSpec.html[`PollerSpec`] in the Javadoc for more information.
 
+Starting with version 7.2, `Pollers.strategy(PollingStrategy)` configures a poller whose next interval can depend on the last poll result.
+A `PollingStrategy` replaces the trigger and is installed as receive advice automatically.
+
+[source,java]
+----
+@Bean
+public IntegrationFlow inbound(MessageSource<?> source) {
+    ActiveIdlePollingStrategy strategy =
+            new ActiveIdlePollingStrategy(Duration.ofMillis(200), Duration.ofSeconds(10));
+    return IntegrationFlow.from(source, e -> e.poller(Pollers.strategy(strategy)))
+            .channel("process")
+            .get();
+}
+----
+
+See xref:polling-consumer.adoc#polling-strategy[PollingStrategy].
+
 IMPORTANT: If you use the DSL to construct a `PollerSpec` as a `@Bean`, do not call the `getObject()` method in the bean definition.
 The `PollerSpec` is a `FactoryBean` that generates the `PollerMetadata` object from the specification and initializes all of its properties.
 

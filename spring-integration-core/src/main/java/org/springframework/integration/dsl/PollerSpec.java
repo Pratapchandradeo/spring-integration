@@ -28,12 +28,14 @@ import org.jspecify.annotations.Nullable;
 
 import org.springframework.integration.channel.MessagePublishingErrorHandler;
 import org.springframework.integration.scheduling.PollerMetadata;
+import org.springframework.integration.scheduling.PollingStrategy;
 import org.springframework.integration.transaction.TransactionInterceptorBuilder;
 import org.springframework.integration.transaction.TransactionSynchronizationFactory;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.scheduling.Trigger;
 import org.springframework.transaction.TransactionManager;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.util.Assert;
 import org.springframework.util.ErrorHandler;
 
 /**
@@ -41,6 +43,7 @@ import org.springframework.util.ErrorHandler;
  *
  * @author Artem Bilan
  * @author Gary Russell
+ * @author Pratap Chandra Deo
  *
  * @since 5.0
  */
@@ -55,6 +58,28 @@ public final class PollerSpec extends IntegrationComponentSpec<PollerSpec, Polle
 		this.target = new PollerMetadata();
 		this.target.setAdviceChain(this.adviceChain);
 		this.target.setTrigger(trigger);
+	}
+
+	PollerSpec(PollingStrategy pollingStrategy) {
+		this.target = new PollerMetadata();
+		this.target.setAdviceChain(this.adviceChain);
+		this.target.setPollingStrategy(pollingStrategy);
+	}
+
+	/**
+	 * Specify a {@link PollingStrategy} that replaces the trigger.
+	 * Cannot be combined with a trigger already set via
+	 * {@code fixedRate}/{@code fixedDelay}/{@code cron}/{@code trigger}.
+	 * @param pollingStrategy the strategy to use.
+	 * @return the spec.
+	 * @since 7.2
+	 */
+	public PollerSpec pollingStrategy(PollingStrategy pollingStrategy) {
+		Assert.state(this.target.getTrigger() == null,
+				"A PollingStrategy replaces the trigger; use Pollers.strategy() instead of combining it with "
+						+ "fixedRate/fixedDelay/cron/trigger");
+		this.target.setPollingStrategy(pollingStrategy);
+		return this;
 	}
 
 	/**

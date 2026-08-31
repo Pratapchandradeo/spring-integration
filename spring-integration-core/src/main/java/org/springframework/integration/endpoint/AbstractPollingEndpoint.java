@@ -18,6 +18,7 @@ package org.springframework.integration.endpoint;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -44,6 +45,8 @@ import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.integration.aop.ReceiveMessageAdvice;
 import org.springframework.integration.channel.ChannelUtils;
 import org.springframework.integration.channel.MessagePublishingErrorHandler;
+import org.springframework.integration.scheduling.PollingStrategy;
+import org.springframework.integration.scheduling.PollingStrategyAdvice;
 import org.springframework.integration.support.MessagingExceptionWrapper;
 import org.springframework.integration.transaction.IntegrationResourceHolder;
 import org.springframework.integration.transaction.IntegrationResourceHolderSynchronization;
@@ -81,6 +84,7 @@ import org.springframework.util.ReflectionUtils;
  * @author Andreas Baer
  * @author Christian Tzolov
  * @author Ngoc Nhan
+ * @author Pratap Chandra Deo
  */
 public abstract class AbstractPollingEndpoint extends AbstractEndpoint implements BeanClassLoaderAware {
 
@@ -101,6 +105,12 @@ public abstract class AbstractPollingEndpoint extends AbstractEndpoint implement
 	private ClassLoader beanClassLoader;
 
 	private Trigger trigger = new PeriodicTrigger(Duration.ofMillis(DEFAULT_POLLING_PERIOD));
+
+	private boolean triggerExplicitlySet;
+
+	private @Nullable PollingStrategy pollingStrategy;
+
+	private @Nullable PollingStrategyAdvice pollingStrategyAdvice;
 
 	private @Nullable ErrorHandler errorHandler;
 
@@ -144,7 +154,33 @@ public abstract class AbstractPollingEndpoint extends AbstractEndpoint implement
 	}
 
 	public void setTrigger(@Nullable Trigger trigger) {
-		this.trigger = (trigger != null ? trigger : new PeriodicTrigger(Duration.ofMillis(DEFAULT_POLLING_PERIOD)));
+		if (trigger != null) {
+			this.triggerExplicitlySet = true;
+			this.trigger = trigger;
+		}
+		else {
+			this.trigger = new PeriodicTrigger(Duration.ofMillis(DEFAULT_POLLING_PERIOD));
+		}
+	}
+
+	/**
+	 * Configure a {@link PollingStrategy} that replaces the {@link Trigger}.
+	 * The strategy is installed as both the trigger and a receive advice.
+	 * Mutually exclusive with an explicitly configured trigger.
+	 * @param pollingStrategy the strategy.
+	 * @since 7.2
+	 */
+	public void setPollingStrategy(@Nullable PollingStrategy pollingStrategy) {
+		this.pollingStrategy = pollingStrategy;
+	}
+
+	/**
+	 * Return the configured {@link PollingStrategy}, if any.
+	 * @return the strategy or {@code null}.
+	 * @since 7.2
+	 */
+	public @Nullable PollingStrategy getPollingStrategy() {
+		return this.pollingStrategy;
 	}
 
 	public void setAdviceChain(@Nullable List<Advice> adviceChain) {
@@ -275,6 +311,7 @@ public abstract class AbstractPollingEndpoint extends AbstractEndpoint implement
 			if (this.initialized) {
 				return;
 			}
+			applyPollingStrategyIfNecessary();
 			Assert.notNull(this.trigger, "Trigger is required");
 			if (!(this.taskExecutor instanceof ErrorHandlingTaskExecutor)) {
 				if (this.errorHandler == null) {
@@ -319,13 +356,26 @@ public abstract class AbstractPollingEndpoint extends AbstractEndpoint implement
 		}
 	}
 
+	private void applyPollingStrategyIfNecessary() {
+		if (this.pollingStrategy == null) {
+			return;
+		}
+		Assert.state(!this.triggerExplicitlySet,
+				"A PollingStrategy and a Trigger are mutually exclusive");
+		this.pollingStrategyAdvice = new PollingStrategyAdvice(this.pollingStrategy);
+		this.trigger = this.pollingStrategyAdvice;
+	}
+
 	@SuppressWarnings("unchecked")
 	private Callable<@Nullable Message<?>> createPollingTask() {
-		List<Advice> receiveOnlyAdviceChain = null;
+		List<Advice> receiveOnlyAdviceChain = new ArrayList<>();
+		if (this.pollingStrategyAdvice != null) {
+			receiveOnlyAdviceChain.add(this.pollingStrategyAdvice);
+		}
 		if (!CollectionUtils.isEmpty(this.adviceChain)) {
-			receiveOnlyAdviceChain = this.adviceChain.stream()
+			this.adviceChain.stream()
 					.filter(this::isReceiveOnlyAdvice)
-					.toList();
+					.forEach(receiveOnlyAdviceChain::add);
 		}
 
 		Callable<@Nullable Message<?>> task = this::doPoll;

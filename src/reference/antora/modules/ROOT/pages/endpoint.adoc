@@ -193,15 +193,16 @@ The following lists all available configuration options for a `poller`:
             ref=""                                   <10>
             task-executor=""                         <11>
             time-unit="MILLISECONDS"                 <12>
-            trigger="">                              <13>
-            <int:advice-chain />                     <14>
-            <int:transactional />                    <15>
+            trigger=""                               <13>
+            polling-strategy="">                     <14>
+            <int:advice-chain />                     <15>
+            <int:transactional />                    <16>
 </int:poller>
 ----
 
 <1> Provides the ability to configure pollers by using Cron expressions.
 The underlying implementation uses an `org.springframework.scheduling.support.CronTrigger`.
-If this attribute is set, none of the following attributes must be specified: `fixed-delay`, `trigger`, `fixed-rate`, and `ref`.
+If this attribute is set, none of the following attributes must be specified: `fixed-delay`, `trigger`, `fixed-rate`, `polling-strategy`, and `ref`.
 <2> By setting this attribute to `true`, you can define exactly one global default poller.
 An exception is raised if more than one default poller is defined in the application context.
 Any endpoints connected to a `PollableChannel` (`PollingConsumer`) or any `SourcePollingChannelAdapter` that does not have an explicitly configured poller then uses the global default poller.
@@ -212,10 +213,10 @@ To completely suppress exceptions, you can provide a reference to the `nullChann
 Optional.
 <4> The fixed delay trigger uses a `PeriodicTrigger` under the covers.
 The numeric value is in `time-unit` or can be as a duration format (starting with version 6.2), e.g. `PT10S`, `P1D`.
-If this attribute is set, none of the following attributes must be specified: `fixed-rate`, `trigger`, `cron`, and `ref`.
+If this attribute is set, none of the following attributes must be specified: `fixed-rate`, `trigger`, `cron`, `polling-strategy`, and `ref`.
 <5> The fixed rate trigger uses a `PeriodicTrigger` under the covers.
 The numeric value is in `time-unit` or can be as a duration format (starting with version 6.2), e.g. `PT10S`, `P1D`.
-If this attribute is set, none of the following attributes must be specified: `fixed-delay`, `trigger`, `cron`, and `ref`.
+If this attribute is set, none of the following attributes must be specified: `fixed-delay`, `trigger`, `cron`, `polling-strategy`, and `ref`.
 <6> The initial delay for a `PeriodicTrigger` under the covers(starting with version 6.2).
 The numeric value is in `time-unit` or can be as a duration format, e.g. `PT10S`, `P1D`.
 <7> The ID referring to the poller's underlying bean-definition, which is of type `org.springframework.integration.scheduling.PollerMetadata`.
@@ -230,25 +231,30 @@ If not specified, it defaults to 1000 (milliseconds).
 Optional.
 <10> Bean reference to another top-level poller.
 The `ref` attribute must not be present on the top-level `poller` element.
-However, if this attribute is set, none of the following attributes must be specified: `fixed-rate`, `trigger`, `cron`, and `fixed-delay`.
+However, if this attribute is set, none of the following attributes must be specified: `fixed-rate`, `trigger`, `cron`, `polling-strategy`, and `fixed-delay`.
 <11> Provides the ability to reference a custom task executor.
 See xref:endpoint.adoc#taskexecutor-support[TaskExecutor Support] for further information.
 Optional.
 <12> This attribute specifies the `java.util.concurrent.TimeUnit` enum value on the underlying `org.springframework.scheduling.support.PeriodicTrigger`.
 Therefore, this attribute can be used only in combination with the `fixed-delay` or `fixed-rate` attributes.
-If combined with either `cron` or a `trigger` reference attribute, it causes a failure.
+If combined with either `cron`, a `trigger` reference, or a `polling-strategy` reference, it causes a failure.
 The minimal supported granularity for a `PeriodicTrigger` is milliseconds.
 Therefore, the only available options are milliseconds and seconds.
 If this value is not provided, any `fixed-delay` or `fixed-rate` value is interpreted as milliseconds.
 Basically, this enum provides a convenience for seconds-based interval trigger values.
 For hourly, daily, and monthly settings, we recommend using a `cron` trigger instead.
 <13> Reference to any Spring-configured bean that implements the `org.springframework.scheduling.Trigger` interface.
-However, if this attribute is set, none of the following attributes must be specified: `fixed-delay`, `fixed-rate`, `cron`, and `ref`.
+However, if this attribute is set, none of the following attributes must be specified: `fixed-delay`, `fixed-rate`, `cron`, `polling-strategy`, and `ref`.
 Optional.
-<14> Allows specifying extra AOP advices to handle additional cross-cutting concerns.
+<14> Reference to a `PollingStrategy` bean (starting with version 7.2).
+The strategy replaces the trigger and is also installed as receive advice, so the next interval can depend on the last poll result.
+If this attribute is set, none of the following attributes must be specified: `fixed-delay`, `fixed-rate`, `cron`, `trigger`, and `ref`.
+See xref:polling-consumer.adoc#polling-strategy[PollingStrategy].
+Optional.
+<15> Allows specifying extra AOP advices to handle additional cross-cutting concerns.
 See xref:jms.adoc#jms-ob-transactions[Transactions] for further information.
 Optional.
-<15> Pollers can be made transactional.
+<16> Pollers can be made transactional.
 See xref:endpoint.adoc#aop-advice-chains[AOP Advice chains] for further information.
 Optional.
 
@@ -490,6 +496,9 @@ When configuring a poller with a `fixed-delay` or a `fixed-rate` attribute, the 
 The `PeriodicTrigger` is part of the core Spring Framework.
 It accepts the interval only as a constructor argument.
 Therefore, it cannot be changed at runtime.
+
+Starting with version 7.2, a `PollingStrategy` can replace the trigger entirely and also see the last poll result when choosing the next interval.
+See xref:polling-consumer.adoc#polling-strategy[PollingStrategy].
 
 However, you can define your own implementation of the `org.springframework.scheduling.Trigger` interface.
 You could even use the `PeriodicTrigger` as a starting point.

@@ -79,6 +79,7 @@ import org.springframework.util.StringUtils;
  * @author Gary Russell
  * @author Artem Bilan
  * @author Christian Tzolov
+ * @author Pratap Chandra Deo
  */
 public class ConsumerEndpointFactoryBean
 		implements FactoryBean<AbstractEndpoint>, BeanFactoryAware, BeanNameAware, BeanClassLoaderAware,
@@ -411,7 +412,14 @@ public class ConsumerEndpointFactoryBean
 							+ "', and no default poller is available within the context.");
 		}
 		pollingConsumer.setTaskExecutor(this.pollerMetadata.getTaskExecutor());
-		pollingConsumer.setTrigger(this.pollerMetadata.getTrigger());
+		if (this.pollerMetadata.getPollingStrategy() != null) {
+			Assert.isNull(this.pollerMetadata.getTrigger(),
+					"A PollingStrategy and a Trigger are mutually exclusive");
+			pollingConsumer.setPollingStrategy(this.pollerMetadata.getPollingStrategy());
+		}
+		else {
+			pollingConsumer.setTrigger(this.pollerMetadata.getTrigger());
+		}
 		pollingConsumer.setAdviceChain(this.pollerMetadata.getAdviceChain());
 		pollingConsumer.setMaxMessagesPerPoll(this.pollerMetadata.getMaxMessagesPerPoll());
 

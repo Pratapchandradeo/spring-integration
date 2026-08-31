@@ -20,6 +20,8 @@ import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 
+import org.springframework.integration.scheduling.ActiveIdlePollingStrategy;
+import org.springframework.integration.scheduling.PollerMetadata;
 import org.springframework.scheduling.support.PeriodicTrigger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +53,15 @@ public class PollersTests {
 		assertThat(trigger.getPeriodDuration()).isEqualTo(Duration.ofSeconds(60));
 		assertThat(trigger.getInitialDelayDuration()).isEqualTo(Duration.ofSeconds(10));
 		assertThat(trigger.isFixedRate()).isTrue();
+	}
+
+	@Test
+	public void testStrategy() {
+		ActiveIdlePollingStrategy strategy = new ActiveIdlePollingStrategy(10, 20);
+		PollerMetadata metadata = Pollers.strategy(strategy).maxMessagesPerPoll(1).getObject();
+		assertThat(metadata.getPollingStrategy()).isSameAs(strategy);
+		assertThat(metadata.getTrigger()).isNull();
+		assertThat(metadata.getMaxMessagesPerPoll()).isEqualTo(1);
 	}
 
 }

@@ -9,3 +9,11 @@
 
 The `spring-integration-syslog` module now provides a UDP/TCP outbound channel adapter, XML namespace support, and a Java DSL factory (`Syslog.outboundAdapter`).
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
+
+[[x7.2-history-polling-strategy]]
+=== PollingStrategy
+
+A `PollingStrategy` can be configured on a poller instead of a trigger.
+The framework installs it as both the schedule and a receive advice, so the next poll interval can depend on the last message.
+`ActiveIdlePollingStrategy` is the built-in idle/active policy.
+See xref:polling-consumer.adoc#polling-strategy[PollingStrategy].

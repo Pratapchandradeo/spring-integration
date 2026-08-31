@@ -23,6 +23,13 @@ Java 17 is still the baseline, but Java 25 is supported.
 The syslog module now has a UDP/TCP outbound channel adapter that encodes Spring Integration messages as RFC 3164 or RFC 5424 and sends them to a remote collector.
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
 
+[[x7.2-polling-strategy]]
+==== PollingStrategy
+
+Polling endpoints can now take a `PollingStrategy` instead of a `Trigger`.
+The strategy is both the schedule and the receive hook, so the next interval can depend on the last poll result.
+See xref:polling-consumer.adoc#polling-strategy[PollingStrategy].
+
 [[x7.2-general-changes]]
 === General Changes
 

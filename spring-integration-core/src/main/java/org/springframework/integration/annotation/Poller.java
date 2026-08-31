@@ -34,6 +34,7 @@ import java.lang.annotation.Target;
  *
  * @author Artem Bilan
  * @author Gary Russell
+ * @author Pratap Chandra Deo
  *
  * @since 4.0
  */
@@ -51,6 +52,14 @@ public @interface Poller {
 	 * @return The {@link org.springframework.scheduling.Trigger} bean name.
 	 */
 	String trigger() default "";
+
+	/**
+	 * @return The {@link org.springframework.integration.scheduling.PollingStrategy} bean
+	 * name. Mutually exclusive with {@link #trigger()}, {@link #fixedDelay()},
+	 * {@link #fixedRate()}, and {@link #cron()}.
+	 * @since 7.2
+	 */
+	String pollingStrategy() default "";
 
 	/**
 	 * @return The {@link org.springframework.core.task.TaskExecutor} bean name.

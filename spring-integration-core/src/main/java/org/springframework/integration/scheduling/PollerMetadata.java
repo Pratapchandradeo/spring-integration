@@ -33,6 +33,7 @@ import org.springframework.util.ErrorHandler;
  * @author Oleg Zhurakousky
  * @author Gary Russell
  * @author Artem Bilan
+ * @author Pratap Chandra Deo
  */
 public class PollerMetadata {
 
@@ -59,6 +60,8 @@ public class PollerMetadata {
 
 	private @Nullable Trigger trigger;
 
+	private @Nullable PollingStrategy pollingStrategy;
+
 	private long maxMessagesPerPoll = MAX_MESSAGES_UNBOUNDED;
 
 	private long receiveTimeout = DEFAULT_RECEIVE_TIMEOUT;
@@ -82,11 +85,34 @@ public class PollerMetadata {
 	}
 
 	public void setTrigger(@Nullable Trigger trigger) {
+		Assert.state(trigger == null || this.pollingStrategy == null,
+				"A PollingStrategy and a Trigger are mutually exclusive");
 		this.trigger = trigger;
 	}
 
 	public @Nullable Trigger getTrigger() {
 		return this.trigger;
+	}
+
+	/**
+	 * Configure a {@link PollingStrategy} that replaces the {@link Trigger}.
+	 * The framework installs the strategy as both the trigger and a receive advice.
+	 * @param pollingStrategy the strategy.
+	 * @since 7.2
+	 */
+	public void setPollingStrategy(@Nullable PollingStrategy pollingStrategy) {
+		Assert.state(pollingStrategy == null || this.trigger == null,
+				"A PollingStrategy and a Trigger are mutually exclusive");
+		this.pollingStrategy = pollingStrategy;
+	}
+
+	/**
+	 * Return the configured {@link PollingStrategy}, if any.
+	 * @return the strategy or {@code null}.
+	 * @since 7.2
+	 */
+	public @Nullable PollingStrategy getPollingStrategy() {
+		return this.pollingStrategy;
 	}
 
 	public @Nullable ErrorHandler getErrorHandler() {

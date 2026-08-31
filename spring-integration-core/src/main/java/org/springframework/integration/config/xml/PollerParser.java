@@ -42,13 +42,14 @@ import org.springframework.util.xml.DomUtils;
  * @author Oleg Zhurakousky
  * @author Artem Bilan
  * @author Gary Russell
+ * @author Pratap Chandra Deo
  */
 public class PollerParser extends AbstractBeanDefinitionParser {
 
 	private static final String MULTIPLE_TRIGGER_DEFINITIONS =
-			"A <poller> cannot specify more than one trigger configuration.";
+			"A <poller> cannot specify more than one schedule configuration.";
 
-	private static final String NO_TRIGGER_DEFINITIONS = "A <poller> must have one and only one trigger configuration.";
+	private static final String NO_TRIGGER_DEFINITIONS = "A <poller> must have one and only one schedule configuration.";
 
 	@Override
 	protected String resolveId(Element element, AbstractBeanDefinition definition, ParserContext parserContext)
@@ -120,6 +121,7 @@ public class PollerParser extends AbstractBeanDefinitionParser {
 		String fixedRateAttribute = pollerElement.getAttribute("fixed-rate");
 		String fixedDelayAttribute = pollerElement.getAttribute("fixed-delay");
 		String cronAttribute = pollerElement.getAttribute("cron");
+		String pollingStrategyAttribute = pollerElement.getAttribute("polling-strategy");
 		String timeUnit = pollerElement.getAttribute("time-unit");
 
 		List<String> triggerBeanNames = new ArrayList<>();
@@ -133,6 +135,14 @@ public class PollerParser extends AbstractBeanDefinitionParser {
 		if (StringUtils.hasText(cronAttribute)) {
 			cron(pollerElement, parserContext, cronAttribute, timeUnit, triggerBeanNames);
 		}
+		if (StringUtils.hasText(pollingStrategyAttribute)) {
+			pollingStrategy(pollerElement, parserContext, pollingStrategyAttribute, timeUnit, triggerBeanNames);
+			if (triggerBeanNames.size() > 1) {
+				parserContext.getReaderContext().error(MULTIPLE_TRIGGER_DEFINITIONS, pollerElement);
+			}
+			targetBuilder.addPropertyReference("pollingStrategy", pollingStrategyAttribute);
+			return;
+		}
 		if (triggerBeanNames.isEmpty()) {
 			parserContext.getReaderContext().error(NO_TRIGGER_DEFINITIONS, pollerElement);
 		}
@@ -140,6 +150,17 @@ public class PollerParser extends AbstractBeanDefinitionParser {
 			parserContext.getReaderContext().error(MULTIPLE_TRIGGER_DEFINITIONS, pollerElement);
 		}
 		targetBuilder.addPropertyReference("trigger", triggerBeanNames.get(0));
+	}
+
+	private void pollingStrategy(Element pollerElement, ParserContext parserContext, String pollingStrategyAttribute,
+			String timeUnit, List<String> triggerBeanNames) {
+
+		if (StringUtils.hasText(timeUnit)) {
+			parserContext.getReaderContext()
+					.error("The 'time-unit' attribute cannot be used with a 'polling-strategy' reference.",
+							pollerElement);
+		}
+		triggerBeanNames.add(pollingStrategyAttribute);
 	}
 
 	private void trigger(Element pollerElement, ParserContext parserContext, String triggerAttribute, String timeUnit,

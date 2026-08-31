@@ -92,6 +92,7 @@ import org.springframework.integration.handler.ReplyProducingMessageHandlerWrapp
 import org.springframework.integration.handler.advice.HandleMessageAdvice;
 import org.springframework.integration.router.AbstractMessageRouter;
 import org.springframework.integration.scheduling.PollerMetadata;
+import org.springframework.integration.scheduling.PollingStrategy;
 import org.springframework.integration.support.channel.ChannelResolverUtils;
 import org.springframework.integration.util.ClassUtils;
 import org.springframework.integration.util.MessagingAnnotationUtils;
@@ -120,6 +121,7 @@ import org.springframework.util.StringUtils;
  * @author Gary Russell
  * @author Chris Bono
  * @author Ngoc Nhan
+ * @author Pratap Chandra Deo
  */
 public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation>
 		implements MethodAnnotationPostProcessor<T>, BeanFactoryAware {
@@ -341,6 +343,7 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 
 			new BeanDefinitionPropertiesMapper(pollerBeanDefinitionBuilder.getRawBeanDefinition(), List.of(poller))
 					.setPropertyReference("trigger")
+					.setPropertyReference("pollingStrategy")
 					.setPropertyReference("taskExecutor")
 					.setPropertyValue("receiveTimeout")
 					.setPropertyValue("maxMessagesPerPoll");
@@ -356,6 +359,12 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 			String fixedDelay = poller.fixedDelay();
 			String fixedRate = poller.fixedRate();
 			String cron = poller.cron();
+			String pollingStrategy = poller.pollingStrategy();
+			if (StringUtils.hasText(pollingStrategy)) {
+				Assert.state(!StringUtils.hasText(poller.trigger()) && !StringUtils.hasText(cron)
+								&& !StringUtils.hasText(fixedDelay) && !StringUtils.hasText(fixedRate),
+						"The '@Poller' 'pollingStrategy' attribute is mutually exclusive with other attributes.");
+			}
 			BeanDefinition triggerBeanDefinition = null;
 
 			if (StringUtils.hasText(cron)) {
@@ -662,6 +671,7 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 		if (poller != null) {
 			String ref = poller.value();
 			String triggerRef = poller.trigger();
+			String pollingStrategyRef = this.beanFactory.resolveEmbeddedValue(poller.pollingStrategy());
 			String executorRef = poller.taskExecutor();
 			String fixedDelayValue = this.beanFactory.resolveEmbeddedValue(poller.fixedDelay());
 			String fixedRateValue = this.beanFactory.resolveEmbeddedValue(poller.fixedRate());
@@ -672,6 +682,7 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 
 			if (StringUtils.hasText(ref)) {
 				Assert.state(!StringUtils.hasText(triggerRef)
+								&& !StringUtils.hasText(pollingStrategyRef)
 								&& !StringUtils.hasText(executorRef)
 								&& !StringUtils.hasText(cron)
 								&& !StringUtils.hasText(fixedDelayValue)
@@ -681,8 +692,8 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 				pollerMetadata = this.beanFactory.getBean(ref, PollerMetadata.class);
 			}
 			else {
-				pollerMetadata = configurePoller(pollingEndpoint, triggerRef, executorRef, fixedDelayValue,
-						fixedRateValue, maxMessagesPerPollValue, cron, errorChannel, receiveTimeout);
+				pollerMetadata = configurePoller(pollingEndpoint, triggerRef, pollingStrategyRef, executorRef,
+						fixedDelayValue, fixedRateValue, maxMessagesPerPollValue, cron, errorChannel, receiveTimeout);
 			}
 		}
 		else {
@@ -691,7 +702,12 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 					"and no default poller is available within the context.");
 		}
 		pollingEndpoint.setTaskExecutor(pollerMetadata.getTaskExecutor());
-		pollingEndpoint.setTrigger(pollerMetadata.getTrigger());
+		if (pollerMetadata.getPollingStrategy() != null) {
+			pollingEndpoint.setPollingStrategy(pollerMetadata.getPollingStrategy());
+		}
+		else {
+			pollingEndpoint.setTrigger(pollerMetadata.getTrigger());
+		}
 		pollingEndpoint.setAdviceChain(pollerMetadata.getAdviceChain());
 		long maxMessagesPerPoll = pollerMetadata.getMaxMessagesPerPoll();
 		if (maxMessagesPerPoll == PollerMetadata.MAX_MESSAGES_UNBOUNDED &&
@@ -709,9 +725,9 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 	}
 
 	private PollerMetadata configurePoller(AbstractPollingEndpoint pollingEndpoint, String triggerRef,
-			String executorRef, @Nullable String fixedDelayValue, @Nullable String fixedRateValue,
-			@Nullable String maxMessagesPerPollValue, @Nullable String cron, @Nullable String errorChannel,
-			@Nullable String receiveTimeout) {
+			@Nullable String pollingStrategyRef, String executorRef, @Nullable String fixedDelayValue,
+			@Nullable String fixedRateValue, @Nullable String maxMessagesPerPollValue, @Nullable String cron,
+			@Nullable String errorChannel, @Nullable String receiveTimeout) {
 
 		PollerMetadata pollerMetadata;
 		pollerMetadata = new PollerMetadata();
@@ -727,7 +743,7 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 			pollerMetadata.setTaskExecutor(this.beanFactory.getBean(executorRef, TaskExecutor.class));
 		}
 
-		trigger(triggerRef, fixedDelayValue, fixedRateValue, cron, pollerMetadata);
+		trigger(triggerRef, pollingStrategyRef, fixedDelayValue, fixedRateValue, cron, pollerMetadata);
 
 		if (StringUtils.hasText(errorChannel)) {
 			MessagePublishingErrorHandler errorHandler = new MessagePublishingErrorHandler();
@@ -742,8 +758,16 @@ public abstract class AbstractMethodAnnotationPostProcessor<T extends Annotation
 		return pollerMetadata;
 	}
 
-	private void trigger(String triggerRef, @Nullable String fixedDelayValue, @Nullable String fixedRateValue, @Nullable String cron,
-			PollerMetadata pollerMetadata) {
+	private void trigger(String triggerRef, @Nullable String pollingStrategyRef, @Nullable String fixedDelayValue,
+			@Nullable String fixedRateValue, @Nullable String cron, PollerMetadata pollerMetadata) {
+
+		if (StringUtils.hasText(pollingStrategyRef)) {
+			Assert.state(!StringUtils.hasText(triggerRef) && !StringUtils.hasText(cron)
+							&& !StringUtils.hasText(fixedDelayValue) && !StringUtils.hasText(fixedRateValue),
+					"The '@Poller' 'pollingStrategy' attribute is mutually exclusive with other attributes.");
+			pollerMetadata.setPollingStrategy(this.beanFactory.getBean(pollingStrategyRef, PollingStrategy.class));
+			return;
+		}
 
 		Trigger trigger = null;
 		if (StringUtils.hasText(triggerRef)) {
