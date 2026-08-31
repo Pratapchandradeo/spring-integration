@@ -23,6 +23,12 @@ Java 17 is still the baseline, but Java 25 is supported.
 The syslog module now has a UDP/TCP outbound channel adapter that encodes Spring Integration messages as RFC 3164 or RFC 5424 and sends them to a remote collector.
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
 
+[[x7.2-jmx-inbound-gateway]]
+==== JMX Inbound Gateway
+
+The JMX module now provides an inbound gateway that exposes a configurable MBean operation and maps invocations onto a Spring Integration request (and optional reply).
+See xref:jmx.adoc#jmx-inbound-gateway[JMX Inbound Gateway] for more information.
+
 [[x7.2-general-changes]]
 === General Changes
 

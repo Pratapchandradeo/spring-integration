@@ -124,6 +124,129 @@
 		</xsd:complexType>
 	</xsd:element>
 
+	<xsd:element name="inbound-gateway">
+		<xsd:annotation>
+			<xsd:documentation>
+				Configures a Messaging Gateway Endpoint for the
+				'org.springframework.integration.jmx.inbound.JmxInboundGateway'
+				that exposes a JMX operation and maps invocations onto a request
+				(and optional reply) message.
+			</xsd:documentation>
+		</xsd:annotation>
+		<xsd:complexType>
+			<xsd:complexContent>
+				<xsd:extension base="mbeanServerIdentifierType">
+					<xsd:attribute name="request-channel" type="xsd:string" use="required">
+						<xsd:annotation>
+							<xsd:appinfo>
+								<tool:annotation kind="ref">
+									<tool:expected-type type="org.springframework.messaging.MessageChannel"/>
+								</tool:annotation>
+							</xsd:appinfo>
+							<xsd:documentation>
+								The receiving MessageChannel of this endpoint.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="reply-channel" type="xsd:string">
+						<xsd:annotation>
+							<xsd:appinfo>
+								<tool:annotation kind="ref">
+									<tool:expected-type type="org.springframework.messaging.MessageChannel"/>
+								</tool:annotation>
+							</xsd:appinfo>
+							<xsd:documentation>
+								Message Channel to which replies should be sent.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="error-channel" type="xsd:string">
+						<xsd:annotation>
+							<xsd:appinfo>
+								<tool:annotation kind="ref">
+									<tool:expected-type type="org.springframework.messaging.MessageChannel"/>
+								</tool:annotation>
+							</xsd:appinfo>
+							<xsd:documentation>
+								If a downstream exception is thrown and an error-channel is specified,
+								the MessagingException is sent to this channel. Otherwise, the exception
+								is propagated to the JMX client.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="object-name" type="xsd:string">
+						<xsd:annotation>
+							<xsd:documentation>
+								The JMX ObjectName under which this gateway is registered.
+								When omitted, a default name is generated from the bean name.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="operation-name" type="xsd:string">
+						<xsd:annotation>
+							<xsd:documentation>
+								The JMX operation name exposed to clients. Defaults to 'invoke'.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="operation-description" type="xsd:string">
+						<xsd:annotation>
+							<xsd:documentation>
+								The JMX operation description shown in management consoles.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="parameter-type" type="xsd:string">
+						<xsd:annotation>
+							<xsd:documentation>
+								The single JMX operation parameter type. Defaults to java.lang.String.
+								Use 'void' for a no-arg operation.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="parameter-name" type="xsd:string">
+						<xsd:annotation>
+							<xsd:documentation>
+								The JMX parameter name. Defaults to 'payload'.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="parameter-description" type="xsd:string">
+						<xsd:annotation>
+							<xsd:documentation>
+								The JMX parameter description shown in management consoles.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="expect-reply" type="xsd:string" default="true">
+						<xsd:annotation>
+							<xsd:documentation>
+								Specify whether a reply is expected. When 'false', the JMX operation is
+								one-way (void) and the argument is only sent to the request channel.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="request-timeout" type="xsd:string">
+						<xsd:annotation>
+							<xsd:documentation>
+								Maximum amount of time in milliseconds to wait when sending a message
+								to the request channel if that channel may block.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attribute name="reply-timeout" type="xsd:string">
+						<xsd:annotation>
+							<xsd:documentation>
+								Maximum amount of time in milliseconds to wait for a reply.
+							</xsd:documentation>
+						</xsd:annotation>
+					</xsd:attribute>
+					<xsd:attributeGroup ref="integration:smartLifeCycleAttributeGroup"/>
+				</xsd:extension>
+			</xsd:complexContent>
+		</xsd:complexType>
+	</xsd:element>
+
 	<xsd:element name="notification-listening-channel-adapter">
 		<xsd:annotation>
 			<xsd:documentation><![CDATA[

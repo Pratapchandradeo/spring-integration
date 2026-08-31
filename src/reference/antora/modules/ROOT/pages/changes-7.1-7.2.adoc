@@ -9,3 +9,9 @@
 
 The `spring-integration-syslog` module now provides a UDP/TCP outbound channel adapter, XML namespace support, and a Java DSL factory (`Syslog.outboundAdapter`).
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
+
+[[x7.2-history-jmx-inbound-gateway]]
+=== JMX Inbound Gateway
+
+The `spring-integration-jmx` module now provides an inbound gateway (`JmxInboundGateway`), XML namespace support (`<int-jmx:inbound-gateway>`), and a Java DSL factory (`Jmx.inboundGateway`).
+See xref:jmx.adoc#jmx-inbound-gateway[JMX Inbound Gateway] for more information.

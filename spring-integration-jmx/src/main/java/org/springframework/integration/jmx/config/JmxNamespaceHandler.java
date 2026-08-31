@@ -25,6 +25,7 @@ import org.springframework.integration.config.xml.AbstractIntegrationNamespaceHa
  * @author Oleg Zhurakousky
  * @author Dave Syer
  * @author Stuart Williams
+ * @author Pratap Chandra Deo
  * @since 2.0
  */
 public class JmxNamespaceHandler extends AbstractIntegrationNamespaceHandler {
@@ -36,6 +37,7 @@ public class JmxNamespaceHandler extends AbstractIntegrationNamespaceHandler {
 		this.registerBeanDefinitionParser("tree-polling-channel-adapter", new MBeanTreePollingChannelAdapterParser());
 		this.registerBeanDefinitionParser("notification-listening-channel-adapter", new NotificationListeningChannelAdapterParser());
 		this.registerBeanDefinitionParser("notification-publishing-channel-adapter", new NotificationPublishingChannelAdapterParser());
+		this.registerBeanDefinitionParser("inbound-gateway", new JmxInboundGatewayParser());
 		this.registerBeanDefinitionParser("mbean-export", new MBeanExporterParser());
 	}
 

@@ -11,7 +11,7 @@ So the expectation is that the DSL is continually catching up with Spring Integr
 Consequently, we provide the high-level API to seamlessly define protocol-specific messaging.
 We do so with the factory and builder patterns and with lambdas.
 You can think of the factory classes as "`Namespace Factories`" because they play the same role as the XML namespace for components from the concrete protocol-specific Spring Integration modules.
-Currently, Spring Integration Java DSL supports the `Amqp`, `Feed`, `Jms`, `Files`, `(S)Ftp`, `Http`, `JPA`, `MongoDb`, `TCP/UDP`, `Mail`, `Syslog`, `WebFlux`, and `Scripts` namespace factories.
+Currently, Spring Integration Java DSL supports the `Amqp`, `Feed`, `Jms`, `Files`, `(S)Ftp`, `Http`, `JMX`, `JPA`, `MongoDb`, `TCP/UDP`, `Mail`, `Syslog`, `WebFlux`, and `Scripts` namespace factories.
 The following example shows how to use three of them (`Amqp`, `Jms`, and `Mail`):
 
 [source,java]

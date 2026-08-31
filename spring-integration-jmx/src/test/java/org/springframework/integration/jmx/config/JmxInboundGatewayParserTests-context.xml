@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:int="http://www.springframework.org/schema/integration"
+	xmlns:int-jmx="http://www.springframework.org/schema/integration/jmx"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
+		http://www.springframework.org/schema/integration https://www.springframework.org/schema/integration/spring-integration.xsd
+		http://www.springframework.org/schema/integration/jmx https://www.springframework.org/schema/integration/jmx/spring-integration-jmx.xsd">
+
+	<bean id="mbeanServer" class="org.springframework.jmx.support.MBeanServerFactoryBean"/>
+
+	<int:channel id="requestChannel"/>
+
+	<int:channel id="oneWayChannel">
+		<int:queue/>
+	</int:channel>
+
+	<int:transformer input-channel="requestChannel" expression="payload.toUpperCase()"/>
+
+	<int-jmx:inbound-gateway id="replyGateway"
+			request-channel="requestChannel"
+			server="mbeanServer"
+			object-name="si:type=JmxInboundGateway,name=parserReply"
+			operation-name="echo"
+			operation-description="Echo payload"
+			parameter-name="value"
+			parameter-description="Value to echo"
+			reply-timeout="5000"/>
+
+	<int-jmx:inbound-gateway id="oneWayGateway"
+			request-channel="oneWayChannel"
+			server="mbeanServer"
+			object-name="si:type=JmxInboundGateway,name=parserOneWay"
+			operation-name="deleteCustomer"
+			operation-description="Delete customer"
+			parameter-type="java.lang.String"
+			parameter-name="customerName"
+			parameter-description="Customer name"
+			expect-reply="false"/>
+
+</beans>

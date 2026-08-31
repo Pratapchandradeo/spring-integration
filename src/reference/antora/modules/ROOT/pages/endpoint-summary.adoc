@@ -127,7 +127,7 @@ The following table summarizes the various endpoints with quick links to the app
 | *JMX*
 | xref:jmx.adoc#jmx-notification-listening-channel-adapter[Notification-listening Channel Adapter] and xref:jmx.adoc#jmx-attribute-polling-channel-adapter[Attribute-polling Channel Adapter] and xref:jmx.adoc#tree-polling-channel-adapter[Tree-polling Channel Adapter]
 | xref:jmx.adoc#jmx-notification-publishing-channel-adapter[Notification-publishing Channel Adapter] and xref:jmx.adoc#jmx-operation-invoking-channel-adapter[Operation-invoking Channel Adapter]
-| N
+| xref:jmx.adoc#jmx-inbound-gateway[Inbound Gateway]
 | xref:jmx.adoc#jmx-operation-invoking-outbound-gateway[Operation-invoking Outbound Gateway]
 
 | *JPA*

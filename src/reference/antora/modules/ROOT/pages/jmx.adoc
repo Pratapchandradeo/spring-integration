@@ -212,6 +212,90 @@ If you do not provide the `reply-channel` attribute, the reply message is sent t
 That header is typically auto-created by the entry point into a message flow, such as any gateway component.
 However, if the message flow was started by manually creating a Spring Integration message and sending it directly to a channel, you must specify the message header explicitly or use the `reply-channel` attribute.
 
+[[jmx-inbound-gateway]]
+== JMX Inbound Gateway
+
+Starting with version 7.2, Spring Integration provides a JMX inbound gateway that exposes a configurable MBean operation and maps invocations onto a request (and optional reply) message.
+This is the reverse of the xref:jmx.adoc#jmx-operation-invoking-outbound-gateway[operation-invoking outbound gateway]: a JMX client calls into a Spring Integration flow rather than the flow calling out to an MBean.
+
+A typical use is to let a support team invoke an operation from a JMX console (for example JConsole or VisualVM) and have that call enter an integration flow.
+
+The following example shows how to configure a JMX inbound gateway with XML:
+
+[source,xml]
+----
+<int-jmx:inbound-gateway id="deleteCustomerGateway"
+    request-channel="customerNamesToDelete"
+    server="mbeanServer"
+    object-name="example.support:type=Operations,name=Customers"
+    operation-name="deleteCustomer"
+    operation-description="Delete customer"
+    parameter-type="java.lang.String"
+    parameter-name="customerName"
+    parameter-description="Customer name"/>
+----
+
+When the `deleteCustomer` operation is invoked with a string argument, that argument becomes the message payload on `customerNamesToDelete`.
+The inbound message also carries `jmx_objectName` and `jmx_operationName` headers.
+If the flow produces a reply, the reply payload is returned to the JMX client.
+
+By default, the gateway is request-reply (`expect-reply="true"`).
+Set `expect-reply="false"` to expose a one-way (`void`) operation that only sends to the request channel:
+
+[source,xml]
+----
+<int-jmx:inbound-gateway
+    request-channel="customerNamesToDelete"
+    server="mbeanServer"
+    operation-name="deleteCustomer"
+    operation-description="Delete customer"
+    parameter-description="Customer name"
+    expect-reply="false"/>
+----
+
+If you omit `object-name`, the gateway registers under
+`org.springframework.integration:type=JmxInboundGateway,name=<beanName>`.
+If you omit `server`, the gateway looks up a bean named `mbeanServer`.
+
+The operation accepts a single JMX-legal parameter (defaults to `java.lang.String`).
+Use `parameter-type="void"` for a no-arg operation (the message payload is then an empty string).
+
+The following example shows the equivalent Java configuration:
+
+[source,java]
+----
+@Bean
+public JmxInboundGateway jmxInboundGateway(MBeanServer mbeanServer) {
+    JmxInboundGateway gateway = new JmxInboundGateway(mbeanServer);
+    gateway.setRequestChannelName("customerNamesToDelete");
+    gateway.setObjectName("example.support:type=Operations,name=Customers");
+    gateway.setOperationName("deleteCustomer");
+    gateway.setOperationDescription("Delete customer");
+    gateway.setParameterDescription("Customer name");
+    return gateway;
+}
+----
+
+The Java DSL factory is `Jmx.inboundGateway(MBeanServer)`:
+
+[source,java]
+----
+@Bean
+public IntegrationFlow jmxInboundFlow(MBeanServer mbeanServer) {
+    return IntegrationFlow.from(
+                    Jmx.inboundGateway(mbeanServer)
+                            .objectName("example.support:type=Operations,name=Customers")
+                            .operationName("deleteCustomer")
+                            .operationDescription("Delete customer")
+                            .parameterDescription("Customer name"))
+            .<String, String>transform(name -> name + " deleted")
+            .get();
+}
+----
+
+IMPORTANT: The inbound gateway injects application messages from JMX.
+Secure the JMX connector (authentication and a firewall or DMZ) in the same way you would protect a xref:control-bus.adoc[Control Bus].
+
 [[jmx-mbean-exporter]]
 == MBean Exporter
 
