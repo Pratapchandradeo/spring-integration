@@ -29,6 +29,10 @@ See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] fo
 The `DefaultErrorMessageStrategy` now preserves the original headers when building the `ErrorMessage`.
 See xref:error-handling.adoc[] for more information.
 
+An `<int:outbound-channel-adapter>` expression or POJO method may now return a value.
+The result is discarded so that a call such as `File.delete()` can terminate a flow without wrapping the call in a void method or sending the reply to `nullChannel`.
+See xref:channel-adapter.adoc#channel-adapter-expressions-and-scripts[Channel Adapter Expressions and Scripts].
+
 [[x7.2-amqp-changes]]
 === AMQP Support Changes
 

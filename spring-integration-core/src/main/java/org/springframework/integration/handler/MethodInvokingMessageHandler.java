@@ -21,24 +21,24 @@ import java.lang.reflect.Method;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.integration.support.management.ManageableLifecycle;
 import org.springframework.messaging.Message;
-import org.springframework.messaging.MessagingException;
-import org.springframework.util.Assert;
 
 /**
  * A {@link org.springframework.messaging.MessageHandler} that invokes the specified
  * method on the provided object.
+ * Any result of the invocation is discarded so that value-returning methods
+ * such as {@link java.io.File#delete()} can be used on a one-way outbound
+ * channel adapter.
  *
  * @author Mark Fisher
  * @author Oleg Zhurakousky
  * @author Artem Bilan
+ * @author Pratap Chandra Deo
  */
 public class MethodInvokingMessageHandler extends AbstractMessageHandler implements ManageableLifecycle {
 
 	private final MethodInvokingMessageProcessor<Object> processor;
 
 	public MethodInvokingMessageHandler(Object object, Method method) {
-		Assert.isTrue(method.getReturnType().equals(void.class),
-				"MethodInvokingMessageHandler requires a void-returning method");
 		this.processor = new MethodInvokingMessageProcessor<>(object, method);
 	}
 
@@ -74,11 +74,7 @@ public class MethodInvokingMessageHandler extends AbstractMessageHandler impleme
 
 	@Override
 	protected void handleMessageInternal(Message<?> message) {
-		Object result = this.processor.processMessage(message);
-		if (result != null) {
-			throw new MessagingException(message, "the MethodInvokingMessageHandler method must "
-					+ "have a void return, but '" + this + "' received a value: [" + result + "]");
-		}
+		this.processor.processMessage(message);
 	}
 
 }

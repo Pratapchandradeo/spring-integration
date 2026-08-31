@@ -16,6 +16,7 @@
 
 package org.springframework.integration.message;
 
+import java.io.File;
 import java.util.HashMap;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -30,11 +31,14 @@ import org.springframework.messaging.Message;
 import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.support.GenericMessage;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 
 /**
  * @author Artem Bilan
  * @author Gary Russell
+ * @author Pratap Chandra Deo
  * @since 2.1
  */
 public class ExpressionEvaluatingMessageHandlerTests implements TestApplicationContextAware {
@@ -43,7 +47,7 @@ public class ExpressionEvaluatingMessageHandlerTests implements TestApplicationC
 
 	@BeforeEach
 	public void setup() {
-		parser = new SpelExpressionParser();
+		this.parser = new SpelExpressionParser();
 	}
 
 	@Test
@@ -79,13 +83,43 @@ public class ExpressionEvaluatingMessageHandlerTests implements TestApplicationC
 	public void expressionWithReturnValue() {
 		Message<?> message = new GenericMessage<Float>(.1f);
 		Expression expression = parser.parseExpression("T(System).out.printf('$%4.2f', payload)");
-		ExpressionEvaluatingMessageHandler handler = new ExpressionEvaluatingMessageHandler(expression);
-		handler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
-		handler.afterPropertiesSet();
+		ExpressionEvaluatingMessageHandler handler = handlerFor(expression);
+		assertThatNoException()
+				.isThrownBy(() -> handler.handleMessage(message));
+	}
+
+	@Test
+	public void fileDeleteExpressionIsDiscarded() throws Exception {
+		File tempFile = File.createTempFile("si-gh7769-", ".tmp");
+		tempFile.deleteOnExit();
+		assertThat(tempFile).exists();
+		ExpressionEvaluatingMessageHandler handler = handlerFor(parser.parseExpression("payload.delete()"));
+		handler.handleMessage(new GenericMessage<>(tempFile));
+		assertThat(tempFile).doesNotExist();
+	}
+
+	@Test
+	public void literalExpressionIsDiscarded() {
+		ExpressionEvaluatingMessageHandler handler = handlerFor(parser.parseExpression("'ignored'"));
+		assertThatNoException()
+				.isThrownBy(() -> handler.handleMessage(new GenericMessage<>("test")));
+	}
+
+	@Test
+	public void failingExpressionStillThrows() {
+		Message<?> message = new GenericMessage<>("test");
+		ExpressionEvaluatingMessageHandler handler = handlerFor(parser.parseExpression("payload.noSuchMethod()"));
 		assertThatExceptionOfType(MessagingException.class)
 				.isThrownBy(() -> handler.handleMessage(message))
 				.extracting(MessagingException::getFailedMessage)
 				.isEqualTo(message);
+	}
+
+	private ExpressionEvaluatingMessageHandler handlerFor(Expression expression) {
+		ExpressionEvaluatingMessageHandler handler = new ExpressionEvaluatingMessageHandler(expression);
+		handler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
+		handler.afterPropertiesSet();
+		return handler;
 	}
 
 }

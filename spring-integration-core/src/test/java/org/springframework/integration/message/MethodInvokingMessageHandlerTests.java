@@ -16,6 +16,7 @@
 
 package org.springframework.integration.message;
 
+import java.io.File;
 import java.time.Duration;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.SynchronousQueue;
@@ -43,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
  * @author Mark Fisher
  * @author Oleg Zhurakousky
  * @author Artem Bilan
+ * @author Pratap Chandra Deo
  */
 public class MethodInvokingMessageHandlerTests implements TestApplicationContextAware {
 
@@ -61,9 +63,41 @@ public class MethodInvokingMessageHandlerTests implements TestApplicationContext
 
 	@Test
 	public void methodWithReturnValue() {
+		TestSink testSink = new TestSink();
+		MethodInvokingMessageHandler handler = new MethodInvokingMessageHandler(testSink, "methodWithReturnValue");
+		handler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
+		assertThatNoException()
+				.isThrownBy(() -> handler.handleMessage(new GenericMessage<>("test")));
+		assertThat(testSink.get()).isEqualTo("test");
+	}
+
+	@Test
+	public void nonVoidMethodConstructorIsAllowed() throws Exception {
+		File tempFile = File.createTempFile("si-gh7769-ctor-", ".tmp");
+		tempFile.deleteOnExit();
+		MethodInvokingMessageHandler handler =
+				new MethodInvokingMessageHandler(tempFile, File.class.getMethod("delete"));
+		handler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
+		assertThatNoException()
+				.isThrownBy(() -> handler.handleMessage(new GenericMessage<>("ignored")));
+		assertThat(tempFile).doesNotExist();
+	}
+
+	@Test
+	public void booleanReturnIsDiscarded() throws Exception {
+		File tempFile = File.createTempFile("si-gh7769-del-", ".tmp");
+		tempFile.deleteOnExit();
+		MethodInvokingMessageHandler handler = new MethodInvokingMessageHandler(tempFile, "delete");
+		handler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
+		handler.handleMessage(new GenericMessage<>("ignored"));
+		assertThat(tempFile).doesNotExist();
+	}
+
+	@Test
+	public void methodExceptionStillPropagates() {
 		Message<?> message = new GenericMessage<>("test");
-		MethodInvokingMessageHandler handler = new MethodInvokingMessageHandler(new TestSink(),
-				"methodWithReturnValue");
+		MethodInvokingMessageHandler handler = new MethodInvokingMessageHandler(new TestSink(), "methodThatThrows");
+		handler.setBeanFactory(TEST_INTEGRATION_CONTEXT);
 		assertThatExceptionOfType(MessagingException.class)
 				.isThrownBy(() -> handler.handleMessage(message))
 				.satisfies(messagingException ->
@@ -128,7 +162,12 @@ public class MethodInvokingMessageHandlerTests implements TestApplicationContext
 		}
 
 		public String methodWithReturnValue(String s) {
+			this.result = s;
 			return "value";
+		}
+
+		public String methodThatThrows(String s) {
+			throw new IllegalStateException("intentional");
 		}
 
 		public void store(String s) {

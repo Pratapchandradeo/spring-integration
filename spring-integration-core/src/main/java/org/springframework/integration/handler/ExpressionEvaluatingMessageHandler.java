@@ -22,10 +22,14 @@ import org.springframework.util.Assert;
 
 /**
  * A {@link org.springframework.messaging.MessageHandler} that evaluates
- * the provided {@link Expression} expecting a <b>void return</b>.
+ * the provided {@link Expression} for its side effect.
+ * Any result of the evaluation is discarded so that value-returning
+ * expressions such as {@code payload.delete()} can be used on a
+ * one-way outbound channel adapter.
  *
  * @author Artem Bilan
  * @author Gary Russell
+ * @author Pratap Chandra Deo
  *
  * @since 2.1
  *
@@ -33,12 +37,12 @@ import org.springframework.util.Assert;
  */
 public class ExpressionEvaluatingMessageHandler extends AbstractMessageHandler {
 
-	private final ExpressionEvaluatingMessageProcessor<Void> processor;
+	private final ExpressionEvaluatingMessageProcessor<?> processor;
 
 	@SuppressWarnings("this-escape")
 	public ExpressionEvaluatingMessageHandler(Expression expression) {
 		Assert.notNull(expression, "'expression' must not be null");
-		this.processor = new ExpressionEvaluatingMessageProcessor<>(expression, Void.class);
+		this.processor = new ExpressionEvaluatingMessageProcessor<>(expression);
 		setPrimaryExpression(expression);
 	}
 

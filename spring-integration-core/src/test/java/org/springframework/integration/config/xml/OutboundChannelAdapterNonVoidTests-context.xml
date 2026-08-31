@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans:beans xmlns="http://www.springframework.org/schema/integration"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:beans="http://www.springframework.org/schema/beans"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
+		http://www.springframework.org/schema/integration https://www.springframework.org/schema/integration/spring-integration.xsd">
+
+	<channel id="deleteExpressionChannel"/>
+
+	<channel id="deleteMethodChannel"/>
+
+	<channel id="storeChannel"/>
+
+	<channel id="upperCaseChannel"/>
+
+	<channel id="failingExpressionChannel"/>
+
+	<outbound-channel-adapter id="deleteByExpression"
+							  channel="deleteExpressionChannel"
+							  expression="payload.delete()"/>
+
+	<outbound-channel-adapter id="deleteByMethod"
+							  channel="deleteMethodChannel"
+							  ref="fileDeleter"
+							  method="delete"/>
+
+	<outbound-channel-adapter id="storeByMethod"
+							  channel="storeChannel"
+							  ref="storeBean"
+							  method="store"/>
+
+	<outbound-channel-adapter id="upperCaseExpression"
+							  channel="upperCaseChannel"
+							  expression="payload.toUpperCase()"/>
+
+	<outbound-channel-adapter id="failingExpression"
+							  channel="failingExpressionChannel"
+							  expression="payload.noSuchMethod()"/>
+
+	<beans:bean id="fileDeleter"
+				class="org.springframework.integration.config.xml.OutboundChannelAdapterNonVoidTests$FileDeleter"/>
+
+	<beans:bean id="storeBean"
+				class="org.springframework.integration.config.xml.OutboundChannelAdapterNonVoidTests$StoreBean"/>
+
+</beans:beans>

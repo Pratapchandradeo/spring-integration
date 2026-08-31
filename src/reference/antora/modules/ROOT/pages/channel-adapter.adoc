@@ -232,6 +232,10 @@ However, if the consumer implementation is referenced by only a single definitio
 NOTE: Using both the `ref` attribute and an inner handler definition in the same `<outbound-channel-adapter>` configuration is not allowed, as it creates an ambiguous condition.
 Such a configuration results in an exception being thrown.
 
+Starting with version 7.2, the POJO method (or SpEL expression) used by an outbound channel adapter may return a value.
+The adapter remains one-way: the result is discarded and no reply is produced.
+See xref:channel-adapter.adoc#channel-adapter-expressions-and-scripts[Channel Adapter Expressions and Scripts].
+
 Any channel adapter can be created without a `channel` reference, in which case it implicitly creates an instance of `DirectChannel`.
 The created channel's name matches the `id` attribute of the `<inbound-channel-adapter>` or `<outbound-channel-adapter>` element.
 Therefore, if `channel` is not provided, `id` is required.
@@ -241,7 +245,19 @@ Therefore, if `channel` is not provided, `id` is required.
 
 Like many other Spring Integration components, the `<inbound-channel-adapter>` and `<outbound-channel-adapter>` also provide support for SpEL expression evaluation.
 To use SpEL, provide the expression string in the 'expression' attribute instead of providing the 'ref' and 'method' attributes that are used for method-invocation on a bean.
-When an expression is evaluated, it follows the same contract as method-invocation where: the expression for an `<inbound-channel-adapter>` generates a message any time the evaluation result is a non-null value, while the expression for an `<outbound-channel-adapter>` must be the equivalent of a void-returning method invocation.
+When an expression is evaluated, it follows the same contract as method-invocation:
+the expression for an `<inbound-channel-adapter>` generates a message any time the evaluation result is a non-null value.
+The expression (or `ref`/`method`) for an `<outbound-channel-adapter>` is evaluated for its side effect.
+Any return value is discarded and the adapter never produces a reply.
+
+Starting with version 7.2, a value-returning call such as `File.delete()` can be used directly:
+
+[source,xml]
+----
+<int:outbound-channel-adapter channel="done" expression="payload.delete()"/>
+----
+
+If you need the return value, use a `<service-activator>` instead (optionally with `output-channel="nullChannel"` if you still want to discard it).
 
 Starting with Spring Integration 3.0, an `<int:inbound-channel-adapter/>` can also be configured with a SpEL `<expression/>` (or even with a `<script/>`) sub-element, for when more sophistication is required than can be achieved with the simple 'expression' attribute.
 If you provide a script as a `Resource` by using the `location` attribute, you can also set `refresh-check-delay`, which allows the resource to be periodically refreshed.

@@ -9,3 +9,10 @@
 
 The `spring-integration-syslog` module now provides a UDP/TCP outbound channel adapter, XML namespace support, and a Java DSL factory (`Syslog.outboundAdapter`).
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
+
+[[x7.2-history-general-changes]]
+== General Changes
+
+An `<int:outbound-channel-adapter>` expression or POJO method may now return a value.
+The result is discarded; the adapter remains one-way and never produces a reply.
+See xref:channel-adapter.adoc#channel-adapter-expressions-and-scripts[Channel Adapter Expressions and Scripts].
