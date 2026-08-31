@@ -66,6 +66,7 @@ import org.springframework.messaging.MessageHandlingException;
 import org.springframework.messaging.core.DestinationResolutionException;
 import org.springframework.messaging.support.GenericMessage;
 import org.springframework.util.Assert;
+import org.springframework.util.ClassUtils;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.ObjectUtils;
 
@@ -94,6 +95,13 @@ import org.springframework.util.ObjectUtils;
  * are purged from the store on start up (or when {@link #purgeOrphanedGroups()} is called).
  * If {@link #expireDuration} is provided, the task is scheduled to perform
  * {@link #purgeOrphanedGroups()} periodically.
+ * <p>
+ * Starting with 7.2, lock keys are a canonical {@link String} of the original
+ * correlation id when {@link MessageGroupStore#preservesOriginalGroupId()} is
+ * {@code true} and the key is representable. Otherwise the historical
+ * {@link UUIDConverter} UUID string is used. JDBC stores stay on UUID keys
+ * until {@code setPreservesOriginalGroupId(true)}. See
+ * {@link #setConvertGroupIdToUuidLockKey(boolean)}.
  *
  * @author Iwein Fuld
  * @author Dave Syer
@@ -113,7 +121,7 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 
 	private final Comparator<Message<?>> sequenceNumberComparator = new MessageSequenceComparator();
 
-	private final Map<UUID, ScheduledFuture<?>> expireGroupScheduledFutures = new ConcurrentHashMap<>();
+	private final Map<String, ScheduledFuture<?>> expireGroupScheduledFutures = new ConcurrentHashMap<>();
 
 	private MessageGroupProcessor outputProcessor;
 
@@ -141,6 +149,10 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 	private LockRegistry<?> lockRegistry = new DefaultLockRegistry();
 
 	private boolean lockRegistrySet = false;
+
+	private boolean convertGroupIdToUuidLockKey = true;
+
+	private boolean convertGroupIdToUuidLockKeySet;
 
 	private long minimumTimeoutForEmptyGroups;
 
@@ -212,6 +224,26 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 		Assert.notNull(lockRegistry, "'lockRegistry' must not be null");
 		this.lockRegistry = lockRegistry;
 		this.lockRegistrySet = true;
+	}
+
+	/**
+	 * Whether to convert correlation / group ids to a UUID string before
+	 * {@link LockRegistry#obtain(Object)}. If not set, {@code onInit()} derives
+	 * the value as {@code !messageStore.preservesOriginalGroupId()}.
+	 * JDBC stores return {@code false} from that SPI until the operator opts in
+	 * ({@code JdbcMessageStore.setPreservesOriginalGroupId(true)}), so JDBC
+	 * handlers keep historical UUID lock keys by default.
+	 * Set this to {@code true} to force the historical behavior. Set it to
+	 * {@code false} only when the store actually preserves originals — for JDBC,
+	 * after 7.1 writers are gone and
+	 * {@code GROUP_ID IS NULL AND GROUP_ID_TYPE IS NULL} is clean.
+	 * The value is snapshotted in {@code onInit()} and is not changed later.
+	 * @param convertGroupIdToUuidLockKey whether to UUID-convert lock keys
+	 * @since 7.2
+	 */
+	public void setConvertGroupIdToUuidLockKey(boolean convertGroupIdToUuidLockKey) {
+		this.convertGroupIdToUuidLockKey = convertGroupIdToUuidLockKey;
+		this.convertGroupIdToUuidLockKeySet = true;
 	}
 
 	public final void setMessageStore(MessageGroupStore store) {
@@ -446,6 +478,9 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 		 * (checked in the setter).
 		 */
 		this.lockRegistrySet = true;
+		if (!this.convertGroupIdToUuidLockKeySet) {
+			this.convertGroupIdToUuidLockKey = !this.messageStore.preservesOriginalGroupId();
+		}
 		this.forceReleaseProcessor = createGroupTimeoutProcessor();
 
 		if (this.releaseStrategy instanceof GroupConditionProvider groupConditionProvider) {
@@ -473,8 +508,41 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 		return this.messageStore;
 	}
 
-	protected Map<UUID, ScheduledFuture<?>> getExpireGroupScheduledFutures() {
+	/**
+	 * @return scheduled expiry futures keyed by lock token (a {@link String})
+	 */
+	protected Map<String, ScheduledFuture<?>> getExpireGroupScheduledFutures() {
 		return this.expireGroupScheduledFutures;
+	}
+
+	/**
+	 * Resolve the lock token for a correlation / group id.
+	 * Lock keys must be Strings: {@code JdbcLockRegistry.obtain} requires it,
+	 * {@code DefaultLockRegistry} uses {@code lockKey.hashCode()}, and
+	 * {@code JdbcLockRegistry}'s in-process cache is keyed by the raw String.
+	 * @param groupId the correlation or group id
+	 * @return the lock token
+	 * @since 7.2
+	 */
+	protected String lockKey(Object groupId) {
+		if (this.convertGroupIdToUuidLockKey
+				|| !this.messageStore.isOriginalGroupIdRepresentable(groupId)) {
+			return UUIDConverter.getUUID(groupId).toString();
+		}
+		return canonicalizeLockKey(groupId);
+	}
+
+	static String canonicalizeLockKey(Object groupId) {
+		if (groupId instanceof UUID uuid) {
+			return uuid.toString();
+		}
+		if (groupId instanceof String stringValue) {
+			return stringValue;
+		}
+		if (ClassUtils.isPrimitiveOrWrapper(groupId.getClass())) {
+			return groupId.toString();
+		}
+		return UUIDConverter.getUUID(groupId).toString();
 	}
 
 	protected CorrelationStrategy getCorrelationStrategy() {
@@ -560,14 +628,14 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 
 		this.logger.debug(() -> "Handling message with correlationKey [" + correlationKey + "]: " + message);
 
-		UUID groupIdUuid = UUIDConverter.getUUID(correlationKey);
-		Lock lock = this.lockRegistry.obtain(groupIdUuid.toString());
+		String lockToken = lockKey(correlationKey);
+		Lock lock = this.lockRegistry.obtain(lockToken);
 
 		boolean noOutput = true;
 		try {
 			lock.lockInterruptibly();
 			try {
-				noOutput = processMessageForGroup(message, correlationKey, groupIdUuid, lock);
+				noOutput = processMessageForGroup(message, correlationKey, lockToken, lock);
 			}
 			finally {
 				if (noOutput || !this.releaseLockBeforeSend) {
@@ -581,9 +649,9 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 		}
 	}
 
-	private boolean processMessageForGroup(Message<?> message, Object correlationKey, UUID groupIdUuid, Lock lock) {
+	private boolean processMessageForGroup(Message<?> message, Object correlationKey, String lockToken, Lock lock) {
 		boolean noOutput = true;
-		cancelScheduledFutureIfAny(correlationKey, groupIdUuid, true);
+		cancelScheduledFutureIfAny(correlationKey, lockToken, true);
 		MessageGroup messageGroup = this.messageStore.getMessageGroup(correlationKey);
 		if (this.sequenceAware) {
 			messageGroup = new SequenceAwareMessageGroup(messageGroup);
@@ -608,7 +676,7 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 					afterRelease(messageGroup, completedMessages);
 				}
 				if (!isExpireGroupsUponCompletion() && this.minimumTimeoutForEmptyGroups > 0) {
-					removeEmptyGroupAfterTimeout(groupIdUuid, this.minimumTimeoutForEmptyGroups);
+					removeEmptyGroupAfterTimeout(correlationKey, lockToken, this.minimumTimeoutForEmptyGroups);
 				}
 			}
 			else {
@@ -622,8 +690,8 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 		return noOutput;
 	}
 
-	private void cancelScheduledFutureIfAny(Object correlationKey, UUID groupIdUuid, boolean mayInterruptIfRunning) {
-		ScheduledFuture<?> scheduledFuture = this.expireGroupScheduledFutures.remove(groupIdUuid);
+	private void cancelScheduledFutureIfAny(Object correlationKey, String lockToken, boolean mayInterruptIfRunning) {
+		ScheduledFuture<?> scheduledFuture = this.expireGroupScheduledFutures.remove(lockToken);
 		if (scheduledFuture != null) {
 			boolean canceled = scheduledFuture.cancel(mayInterruptIfRunning);
 			if (canceled) {
@@ -652,16 +720,16 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 		return false;
 	}
 
-	private void removeEmptyGroupAfterTimeout(UUID groupId, long timeout) {
+	private void removeEmptyGroupAfterTimeout(Object groupId, String lockToken, long timeout) {
 		ScheduledFuture<?> scheduledFuture =
 				getTaskScheduler()
 						.schedule(() -> {
-							Lock lock = this.lockRegistry.obtain(groupId.toString());
+							Lock lock = this.lockRegistry.obtain(lockToken);
 
 							try {
 								lock.lockInterruptibly();
 								try {
-									this.expireGroupScheduledFutures.remove(groupId);
+									this.expireGroupScheduledFutures.remove(lockToken);
 									/*
 									 * Obtain a fresh state for group from the MessageStore,
 									 * since it could be changed while we have waited for lock.
@@ -683,13 +751,13 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 								Thread.currentThread().interrupt();
 								this.logger.debug(() -> "Thread was interrupted while trying to obtain lock."
 										+ "Rescheduling empty MessageGroup [ " + groupId + "] for removal.");
-								removeEmptyGroupAfterTimeout(groupId, timeout);
+								removeEmptyGroupAfterTimeout(groupId, lockToken, timeout);
 							}
 
 						}, Instant.now().plusMillis(timeout));
 
 		this.logger.debug(() -> "Schedule empty MessageGroup [ " + groupId + "] for removal.");
-		this.expireGroupScheduledFutures.put(groupId, scheduledFuture);
+		this.expireGroupScheduledFutures.put(lockToken, scheduledFuture);
 	}
 
 	private void scheduleGroupToForceComplete(MessageGroup messageGroup) {
@@ -726,7 +794,7 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 								}, startTime.toInstant());
 
 				this.logger.debug(() -> "Schedule MessageGroup [ " + messageGroup + "] to 'forceComplete'.");
-				this.expireGroupScheduledFutures.put(UUIDConverter.getUUID(groupId), scheduledFuture);
+				this.expireGroupScheduledFutures.put(lockKey(groupId), scheduledFuture);
 			}
 			else {
 				this.forceReleaseProcessor.processMessageGroup(messageGroup);
@@ -780,15 +848,14 @@ public abstract class AbstractCorrelatingMessageHandler extends AbstractMessageP
 
 	protected void forceComplete(MessageGroup group) { // NOSONAR Complexity
 		Object correlationKey = group.getGroupId();
-		// UUIDConverter is no-op if already converted
-		UUID groupId = UUIDConverter.getUUID(correlationKey);
-		Lock lock = this.lockRegistry.obtain(groupId.toString());
+		String lockToken = lockKey(correlationKey);
+		Lock lock = this.lockRegistry.obtain(lockToken);
 		boolean removeGroup = true;
 		boolean noOutput = true;
 		try {
 			lock.lockInterruptibly();
 			try {
-				cancelScheduledFutureIfAny(correlationKey, groupId, false);
+				cancelScheduledFutureIfAny(correlationKey, lockToken, false);
 				MessageGroup groupNow = group;
 				/*
 				 * If the group argument is not already complete,

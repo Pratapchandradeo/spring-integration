@@ -299,6 +299,19 @@ A `LockRegistry` is used to obtain a lock for the resolved correlation ID.
 A `DefaultLockRegistry` is used by default (in-memory).
 For synchronizing updates across servers where a shared `MessageGroupStore` is being used, you must configure a shared lock registry.
 
+Starting with version 7.2, the lock key is a canonical `String` of the original correlation id when the `MessageGroupStore.preservesOriginalGroupId()` SPI is `true` and the key is representable (string, UUID, or primitive wrapper).
+In-memory, MongoDB, and Redis stores already keep the original id, so they get this behavior after the handler initializes.
+`JdbcMessageStore` reports `false` until you call `setPreservesOriginalGroupId(true)` on a table with no leftover legacy rows (`GROUP_ID` and `GROUP_ID_TYPE` both `NULL`).
+Until then, JDBC handlers keep the historical UUID lock key (`UUIDConverter.getUUID(correlationKey).toString()`).
+Too-long strings, `Date`, enums, and other non-scalars stay on UUID keys on both the inbound and reaper paths.
+
+You can force the historical UUID keys on any store with `setConvertGroupIdToUuidLockKey(true)` (Java DSL: `convertGroupIdToUuidLockKey(true)`).
+The value is snapshotted in `onInit()` and is not changed later.
+Do not set `convertGroupIdToUuidLockKey(false)` against a JDBC store that still has legacy rows: inbound would lock the original string while the reaper locked the UUID string.
+
+The protected `getExpireGroupScheduledFutures()` map is now keyed by that same `String` lock token (it was `UUID`).
+There is no XML attribute for the flag in 7.2.
+
 [[aggregator-deadlocks]]
 === Avoiding Deadlocks
 

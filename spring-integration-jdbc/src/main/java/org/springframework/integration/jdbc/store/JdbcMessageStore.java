@@ -52,7 +52,6 @@ import org.springframework.integration.util.FunctionIterator;
 import org.springframework.integration.util.UUIDConverter;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.SingleColumnRowMapper;
 import org.springframework.jmx.export.annotation.ManagedAttribute;
 import org.springframework.messaging.Message;
 import org.springframework.util.Assert;
@@ -73,6 +72,14 @@ import org.springframework.util.StringUtils;
  * on {@link #start()} to check if required tables are present in DB.
  * The application context will fail to start if the table is not present.
  * This check can be disabled via {@link #setCheckDatabaseOnStart(boolean)}.
+ * <p>
+ * Starting with 7.2, {@code INT_MESSAGE_GROUP} also stores the original group id
+ * in {@code GROUP_ID} / {@code GROUP_ID_TYPE} <em>in addition to</em> the UUID
+ * {@code GROUP_KEY}. Reconstructable scalars are persisted; other keys are stored
+ * as {@code GROUP_ID_TYPE=UNSUPPORTED}. {@link #preservesOriginalGroupId()} is
+ * {@code false} until {@link #setPreservesOriginalGroupId(boolean) setPreservesOriginalGroupId(true)}
+ * after legacy rows ({@code GROUP_ID} and {@code GROUP_ID_TYPE} both {@code NULL})
+ * are gone.
  *
  * @author Dave Syer
  * @author Oleg Zhurakousky
@@ -94,11 +101,19 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 	 */
 	public static final String DEFAULT_TABLE_PREFIX = "INT_";
 
+	/**
+	 * Default maximum length for a persisted original group id.
+	 * Must match the {@code GROUP_ID} column width.
+	 * @since 7.2
+	 */
+	public static final int DEFAULT_GROUP_ID_MAX_LENGTH = 4000;
+
 	private enum Query {
 		CREATE_MESSAGE_GROUP("""
 				INSERT into %PREFIX%MESSAGE_GROUP(
-					GROUP_KEY, REGION, COMPLETE, LAST_RELEASED_SEQUENCE, CREATED_DATE, UPDATED_DATE)
-				values (?, ?, 0, 0, ?, ?)
+					GROUP_KEY, REGION, COMPLETE, LAST_RELEASED_SEQUENCE,
+					CREATED_DATE, UPDATED_DATE, GROUP_ID, GROUP_ID_TYPE)
+				values (?, ?, 0, 0, ?, ?, ?, ?)
 				"""),
 
 		UPDATE_MESSAGE_GROUP("""
@@ -154,7 +169,8 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 				"""),
 
 		GET_GROUP_INFO("""
-				SELECT COMPLETE, LAST_RELEASED_SEQUENCE, CREATED_DATE, UPDATED_DATE, GROUP_CONDITION
+				SELECT COMPLETE, LAST_RELEASED_SEQUENCE, CREATED_DATE, UPDATED_DATE, GROUP_CONDITION,
+					GROUP_ID, GROUP_ID_TYPE
 				from %PREFIX%MESSAGE_GROUP
 				where GROUP_KEY=? and REGION=?
 				"""),
@@ -238,9 +254,22 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 				"""),
 
 		LIST_GROUP_KEYS("""
-				SELECT distinct GROUP_KEY as CREATED
+				SELECT GROUP_KEY, GROUP_ID, GROUP_ID_TYPE
 				from %PREFIX%MESSAGE_GROUP
 				where REGION=?
+				"""),
+
+		BACKFILL_GROUP_ID("""
+				UPDATE %PREFIX%MESSAGE_GROUP
+				set GROUP_ID=?, GROUP_ID_TYPE=?
+				where GROUP_KEY=? and REGION=?
+					and GROUP_ID is null and GROUP_ID_TYPE is null
+				"""),
+
+		COUNT_LEGACY_GROUP_IDS("""
+				SELECT COUNT(GROUP_KEY)
+				from %PREFIX%MESSAGE_GROUP
+				where REGION=? and GROUP_ID is null and GROUP_ID_TYPE is null
 				""");
 
 		private final String sql;
@@ -274,6 +303,10 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 	private SerializingConverter serializer;
 
 	private boolean checkDatabaseOnStart = true;
+
+	private int groupIdMaxLength = DEFAULT_GROUP_ID_MAX_LENGTH;
+
+	private boolean preservesOriginalGroupId;
 
 	/**
 	 * Create a {@link MessageStore} with all mandatory properties.
@@ -365,6 +398,59 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 		}
 	}
 
+	/**
+	 * The maximum length of a persisted original group id. Must match the
+	 * {@code GROUP_ID} column width. Defaults to {@link #DEFAULT_GROUP_ID_MAX_LENGTH}.
+	 * @param groupIdMaxLength the maximum length
+	 * @since 7.2
+	 */
+	public void setGroupIdMaxLength(int groupIdMaxLength) {
+		Assert.isTrue(groupIdMaxLength > 0, "'groupIdMaxLength' must be greater than 0");
+		this.groupIdMaxLength = groupIdMaxLength;
+	}
+
+	/**
+	 * Opt in to exposing original group ids from {@link #iterator()} as a reliable
+	 * lock-key source. Setting {@code true} is refused while any legacy row remains
+	 * ({@code GROUP_ID} and {@code GROUP_ID_TYPE} both {@code NULL}).
+	 * Defaults to {@code false}.
+	 * @param preservesOriginalGroupId whether original group ids are reliable
+	 * @since 7.2
+	 */
+	public void setPreservesOriginalGroupId(boolean preservesOriginalGroupId) {
+		if (preservesOriginalGroupId) {
+			int legacyCount = countLegacyGroupIds();
+			Assert.state(legacyCount == 0,
+					() -> "Cannot enable original group ids: " + legacyCount +
+							" legacy group(s) still have GROUP_ID and GROUP_ID_TYPE both NULL");
+		}
+		this.preservesOriginalGroupId = preservesOriginalGroupId;
+	}
+
+	@Override
+	public boolean preservesOriginalGroupId() {
+		return this.preservesOriginalGroupId;
+	}
+
+	@Override
+	public boolean isOriginalGroupIdRepresentable(Object groupId) {
+		Assert.notNull(groupId, "'groupId' must not be null");
+		return JdbcGroupIdSupport.encode(groupId, this.groupIdMaxLength).representable();
+	}
+
+	/**
+	 * Count groups that pre-date the original-id columns
+	 * ({@code GROUP_ID} and {@code GROUP_ID_TYPE} both {@code NULL}).
+	 * {@code UNSUPPORTED} rows are not counted. Fails if the new columns are missing.
+	 * @return the number of legacy groups in this region
+	 * @since 7.2
+	 */
+	public int countLegacyGroupIds() {
+		Integer result = this.jdbcTemplate.queryForObject(getQuery(Query.COUNT_LEGACY_GROUP_IDS),
+				Integer.class, this.region);
+		return Objects.requireNonNull(result);
+	}
+
 	@Override
 	public boolean isAutoStartup() {
 		return this.checkDatabaseOnStart;
@@ -374,6 +460,12 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 	public void start() {
 		if (this.started.compareAndSet(false, true) && this.checkDatabaseOnStart) {
 			getMessageGroupCount(); // If no table in DB, an exception is thrown
+			int legacyCount = countLegacyGroupIds();
+			if (legacyCount > 0) {
+				logger.info("JdbcMessageStore has " + legacyCount +
+						" legacy groups (GROUP_ID and GROUP_ID_TYPE both NULL). " +
+						"Correlating handlers keep UUID lock keys until setPreservesOriginalGroupId(true).");
+			}
 		}
 	}
 
@@ -495,14 +587,16 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 
 		if (groupMetadata == null) {
 			try {
-				doCreateMessageGroup(groupKey, createdDate);
+				doCreateMessageGroup(groupKey, createdDate, groupId);
 			}
 			catch (DataIntegrityViolationException ex) {
 				logger.warn("Lost race to create group; attempting update instead", ex);
 				updateMessageGroup(groupKey);
+				backfillGroupId(groupId, groupKey);
 			}
 		}
 		else {
+			backfillGroupId(groupId, groupKey);
 			updateMessageGroup(groupKey);
 		}
 	}
@@ -536,11 +630,13 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 
 	@Override
 	public MessageGroup getMessageGroup(Object groupId) {
-		MessageGroupMetadata groupMetadata = getGroupMetadata(groupId);
-		if (groupMetadata != null) {
+		GroupInfo groupInfo = loadGroupInfo(groupId);
+		if (groupInfo != null) {
+			Object exposedId = resolveExposedGroupId(groupId, groupInfo.groupId(), groupInfo.groupIdType());
+			MessageGroupMetadata groupMetadata = groupInfo.metadata();
 			MessageGroup messageGroup =
 					getMessageGroupFactory()
-							.create(this, groupId, groupMetadata.getTimestamp(), groupMetadata.isComplete());
+							.create(this, exposedId, groupMetadata.getTimestamp(), groupMetadata.isComplete());
 			messageGroup.setLastModified(groupMetadata.getLastModified());
 			messageGroup.setLastReleasedMessageSequenceNumber(groupMetadata.getLastReleasedMessageSequenceNumber());
 			messageGroup.setCondition(groupMetadata.getCondition());
@@ -553,23 +649,8 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 
 	@Override
 	public @Nullable MessageGroupMetadata getGroupMetadata(Object groupId) {
-		String key = getKey(groupId);
-		try {
-			return this.jdbcTemplate.queryForObject(getQuery(Query.GET_GROUP_INFO), (rs, rowNum) -> {
-				MessageGroupMetadata groupMetadata = new MessageGroupMetadata();
-				if (rs.getInt("COMPLETE") > 0) {
-					groupMetadata.complete();
-				}
-				groupMetadata.setTimestamp(rs.getTimestamp("CREATED_DATE").getTime());
-				groupMetadata.setLastModified(rs.getTimestamp("UPDATED_DATE").getTime());
-				groupMetadata.setLastReleasedMessageSequenceNumber(rs.getInt("LAST_RELEASED_SEQUENCE"));
-				groupMetadata.setCondition(rs.getString("GROUP_CONDITION"));
-				return groupMetadata;
-			}, key, this.region);
-		}
-		catch (IncorrectResultSizeDataAccessException ex) {
-			return null;
-		}
+		GroupInfo groupInfo = loadGroupInfo(groupId);
+		return groupInfo != null ? groupInfo.metadata() : null;
 	}
 
 	@Override
@@ -715,10 +796,17 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 
 	@Override
 	public Iterator<MessageGroup> iterator() {
-		List<@Nullable String> groupIds =
-				this.jdbcTemplate.query(getQuery(Query.LIST_GROUP_KEYS), new SingleColumnRowMapper<>(), this.region);
-		List<String> groupIdsToMap = new ArrayList<>(groupIds.size());
-		for (String groupId : groupIds) {
+		List<Object> groupIds =
+				this.jdbcTemplate.query(getQuery(Query.LIST_GROUP_KEYS), (rs, rowNum) -> {
+					String groupKey = rs.getString("GROUP_KEY");
+					if (groupKey != null) {
+						groupKey = groupKey.strip();
+					}
+					Object decoded = JdbcGroupIdSupport.decode(rs.getString("GROUP_ID"), rs.getString("GROUP_ID_TYPE"));
+					return decoded != null ? decoded : groupKey;
+				}, this.region);
+		List<Object> groupIdsToMap = new ArrayList<>(groupIds.size());
+		for (Object groupId : groupIds) {
 			if (groupId != null) {
 				groupIdsToMap.add(groupId);
 			}
@@ -764,11 +852,27 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 		return null;
 	}
 
-	private void doCreateMessageGroup(String groupKey, Timestamp createdDate) {
+	private void doCreateMessageGroup(String groupKey, Timestamp createdDate, Object groupId) {
+		JdbcGroupIdSupport.EncodedGroupId encoded = JdbcGroupIdSupport.encode(groupId, this.groupIdMaxLength);
 		if (logger.isDebugEnabled()) {
-			logger.debug("Creating message group with id key=" + groupKey + " and created date=" + createdDate);
+			logger.debug("Creating message group with id key=" + groupKey +
+					" original=" + groupId + " type=" + encoded.type() + " and created date=" + createdDate);
 		}
-		this.jdbcTemplate.update(getQuery(Query.CREATE_MESSAGE_GROUP), groupKey, this.region, createdDate, createdDate);
+		if (!encoded.representable()) {
+			logger.warn("Persisting group id as UNSUPPORTED for group key=" + groupKey +
+					" (type=" + groupId.getClass().getName() + ")");
+		}
+		this.jdbcTemplate.update(getQuery(Query.CREATE_MESSAGE_GROUP),
+				groupKey, this.region, createdDate, createdDate, encoded.value(), encoded.type());
+	}
+
+	private void backfillGroupId(Object groupId, String groupKey) {
+		JdbcGroupIdSupport.EncodedGroupId encoded = JdbcGroupIdSupport.encode(groupId, this.groupIdMaxLength);
+		int updated = this.jdbcTemplate.update(getQuery(Query.BACKFILL_GROUP_ID),
+				encoded.value(), encoded.type(), groupKey, this.region);
+		if (updated > 0 && logger.isDebugEnabled()) {
+			logger.debug("Backfilled original group id for key=" + groupKey + " type=" + encoded.type());
+		}
 	}
 
 	private void updateMessageGroup(String groupId) {
@@ -781,6 +885,42 @@ public class JdbcMessageStore extends AbstractMessageGroupStore
 
 	private String getKey(Object input) {
 		return UUIDConverter.getUUID(input).toString();
+	}
+
+	private @Nullable GroupInfo loadGroupInfo(Object groupId) {
+		String key = getKey(groupId);
+		try {
+			return this.jdbcTemplate.queryForObject(getQuery(Query.GET_GROUP_INFO), (rs, rowNum) -> {
+				MessageGroupMetadata groupMetadata = new MessageGroupMetadata();
+				if (rs.getInt("COMPLETE") > 0) {
+					groupMetadata.complete();
+				}
+				groupMetadata.setTimestamp(rs.getTimestamp("CREATED_DATE").getTime());
+				groupMetadata.setLastModified(rs.getTimestamp("UPDATED_DATE").getTime());
+				groupMetadata.setLastReleasedMessageSequenceNumber(rs.getInt("LAST_RELEASED_SEQUENCE"));
+				groupMetadata.setCondition(rs.getString("GROUP_CONDITION"));
+				return new GroupInfo(groupMetadata, rs.getString("GROUP_ID"), rs.getString("GROUP_ID_TYPE"));
+			}, key, this.region);
+		}
+		catch (IncorrectResultSizeDataAccessException ex) {
+			return null;
+		}
+	}
+
+	private Object resolveExposedGroupId(Object requestedId, @Nullable String storedGroupId,
+			@Nullable String storedGroupIdType) {
+
+		Object decoded = JdbcGroupIdSupport.decode(storedGroupId, storedGroupIdType);
+		if (decoded != null) {
+			return decoded;
+		}
+		if (storedGroupIdType != null) {
+			return getKey(requestedId);
+		}
+		return requestedId;
+	}
+
+	private record GroupInfo(MessageGroupMetadata metadata, @Nullable String groupId, @Nullable String groupIdType) {
 	}
 
 }

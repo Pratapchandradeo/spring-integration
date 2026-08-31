@@ -168,3 +168,8 @@ Its purpose is to operate on the atomicity of messages and message groups.
 In multiple threads, adding or removing messages or updating metadata at the same time, some implementations may have message group errors if the lock is missing.
 By default, the `DefaultLockRegistry` is used, any `LockRegister` can be injected via `AbstractMessageGroupStore.setLockRegistry()`, usually an implementation for the same persistent store.
 See more xref:distributed-locks.adoc[Distributed Locks] for more information.
+
+Starting with version 7.2, `MessageGroupStore.preservesOriginalGroupId()` tells correlating handlers whether `iterator()` / `MessageGroup.getGroupId()` return the same object that was passed to `addMessagesToGroup`.
+The default is `true`.
+Stores that hash group ids (such as `JdbcMessageStore` until it is opted in) must return `false`.
+See xref:aggregator.adoc#lock-registry[Lock Registry] and xref:jdbc/message-store.adoc#jdbc-original-group-id[Original Group Id].

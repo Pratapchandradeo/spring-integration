@@ -98,6 +98,8 @@ public class AggregatorFactoryBean extends AbstractSimpleMessageHandlerFactoryBe
 
 	private @Nullable Boolean releaseLockBeforeSend;
 
+	private @Nullable Boolean convertGroupIdToUuidLockKey;
+
 	private @Nullable Long expireTimeout;
 
 	private @Nullable Long expireDuration;
@@ -183,6 +185,16 @@ public class AggregatorFactoryBean extends AbstractSimpleMessageHandlerFactoryBe
 		this.releaseLockBeforeSend = releaseLockBeforeSend;
 	}
 
+	/**
+	 * Whether to convert correlation / group ids to a UUID string before obtaining a lock.
+	 * @param convertGroupIdToUuidLockKey whether to UUID-convert lock keys
+	 * @since 7.2
+	 * @see AggregatingMessageHandler#setConvertGroupIdToUuidLockKey(boolean)
+	 */
+	public void setConvertGroupIdToUuidLockKey(Boolean convertGroupIdToUuidLockKey) {
+		this.convertGroupIdToUuidLockKey = convertGroupIdToUuidLockKey;
+	}
+
 	public void setHeadersFunction(Function<MessageGroup, Map<String, Object>> headersFunction) {
 		this.headersFunction = headersFunction;
 	}
@@ -257,7 +269,8 @@ public class AggregatorFactoryBean extends AbstractSimpleMessageHandlerFactoryBe
 						(duration) -> aggregator.setExpireDuration(Duration.ofMillis(duration)))
 				.acceptIfNotNull(this.groupConditionSupplier, aggregator::setGroupConditionSupplier)
 				.acceptIfNotNull(this.expireTimeout, aggregator::setExpireTimeout)
-				.acceptIfNotNull(this.discardIndividuallyOnExpiry, aggregator::setDiscardIndividuallyOnExpiry);
+				.acceptIfNotNull(this.discardIndividuallyOnExpiry, aggregator::setDiscardIndividuallyOnExpiry)
+				.acceptIfNotNull(this.convertGroupIdToUuidLockKey, aggregator::setConvertGroupIdToUuidLockKey);
 
 		return aggregator;
 	}

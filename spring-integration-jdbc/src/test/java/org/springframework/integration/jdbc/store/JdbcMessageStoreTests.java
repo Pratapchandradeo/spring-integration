@@ -23,11 +23,14 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.sql.DataSource;
 
@@ -53,6 +56,7 @@ import org.springframework.integration.channel.DirectChannel;
 import org.springframework.integration.handler.support.CollectionArgumentResolver;
 import org.springframework.integration.history.MessageHistory;
 import org.springframework.integration.store.MessageGroup;
+import org.springframework.integration.store.MessageGroupMetadata;
 import org.springframework.integration.support.MessageBuilder;
 import org.springframework.integration.test.predicate.MessagePredicate;
 import org.springframework.integration.test.support.TestApplicationContextAware;
@@ -614,6 +618,163 @@ public class JdbcMessageStoreTests  implements TestApplicationContextAware {
 	}
 
 	public void methodForCollectionOfPayloads(Collection<String> payloads) {
+	}
+
+	@Test
+	public void testOriginalGroupIdPersistedForString() {
+		String groupId = "order-123";
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+		Map<String, Object> row = groupRow(groupId);
+		assertThat(stringValue(row.get("GROUP_KEY"))).isEqualTo(UUIDConverter.getUUID(groupId).toString());
+		assertThat(stringValue(row.get("GROUP_ID"))).isEqualTo(groupId);
+		assertThat(stringValue(row.get("GROUP_ID_TYPE"))).isEqualTo("STRING");
+	}
+
+	@Test
+	public void testIteratorExposesOriginalStringGroupId() {
+		this.messageStore.addMessagesToGroup("order-123", MessageBuilder.withPayload("foo").build());
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo("order-123");
+	}
+
+	@Test
+	public void testGetMessageGroupOptionB() {
+		String groupId = "order-123";
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+		String uuid = UUIDConverter.getUUID(groupId).toString();
+		assertThat(this.messageStore.getMessageGroup(groupId).getGroupId()).isEqualTo(groupId);
+		assertThat(this.messageStore.getMessageGroup(uuid).getGroupId()).isEqualTo(groupId);
+	}
+
+	@Test
+	public void testIntegerGroupIdRoundTrip() {
+		Integer groupId = 1;
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+		String uuid = UUIDConverter.getUUID(groupId).toString();
+		assertThat(this.messageStore.getMessageGroup(groupId).getGroupId()).isEqualTo(1);
+		assertThat(this.messageStore.getMessageGroup(uuid).getGroupId()).isEqualTo(1);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(1);
+	}
+
+	@Test
+	public void testDateGroupIdIsUnsupported() {
+		Date groupId = new Date();
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+		String uuid = UUIDConverter.getUUID(groupId).toString();
+		Map<String, Object> row = groupRow(groupId);
+		assertThat(row.get("GROUP_ID")).isNull();
+		assertThat(stringValue(row.get("GROUP_ID_TYPE"))).isEqualTo("UNSUPPORTED");
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(uuid);
+		assertThat(this.messageStore.getMessageGroup(groupId).getGroupId()).isEqualTo(uuid);
+	}
+
+	@Test
+	public void testLegacyRowIteratorAndBackfill() {
+		String groupId = "legacy-group";
+		insertLegacyGroup(groupId);
+		assertThat(this.messageStore.countLegacyGroupIds()).isEqualTo(1);
+		assertThat(this.messageStore.iterator().next().getGroupId())
+				.isEqualTo(UUIDConverter.getUUID(groupId).toString());
+		assertThat(this.messageStore.getMessageGroup(groupId).getGroupId()).isEqualTo(groupId);
+
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+		Map<String, Object> row = groupRow(groupId);
+		assertThat(stringValue(row.get("GROUP_ID"))).isEqualTo(groupId);
+		assertThat(stringValue(row.get("GROUP_ID_TYPE"))).isEqualTo("STRING");
+		assertThat(this.messageStore.countLegacyGroupIds()).isEqualTo(0);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId);
+	}
+
+	@Test
+	public void testUpdatedDateAdvancesAfterBackfill() throws Exception {
+		String groupId = "legacy-updated";
+		insertLegacyGroup(groupId);
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+		Timestamp afterBackfill = (Timestamp) groupRow(groupId).get("UPDATED_DATE");
+		Thread.sleep(20);
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("bar").build());
+		Timestamp afterLaterAdd = (Timestamp) groupRow(groupId).get("UPDATED_DATE");
+		assertThat(afterLaterAdd).isAfter(afterBackfill);
+	}
+
+	@Test
+	public void testDivCreateRaceBackfillsGroupId() {
+		String groupId = "div-race";
+		insertLegacyGroup(groupId);
+		JdbcMessageStore racingStore = new JdbcMessageStore(this.dataSource) {
+
+			private boolean skipNextMetadata = true;
+
+			@Override
+			public MessageGroupMetadata getGroupMetadata(Object id) {
+				if (this.skipNextMetadata) {
+					this.skipNextMetadata = false;
+					return null;
+				}
+				return super.getGroupMetadata(id);
+			}
+
+		};
+		racingStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+		Map<String, Object> row = groupRow(groupId);
+		assertThat(stringValue(row.get("GROUP_ID"))).isEqualTo(groupId);
+		assertThat(stringValue(row.get("GROUP_ID_TYPE"))).isEqualTo("STRING");
+	}
+
+	@Test
+	public void testExpiryCallbackSeesOriginalAndLegacyGroupIds() {
+		String original = "order-123";
+		this.messageStore.addMessagesToGroup(original, MessageBuilder.withPayload("foo").build());
+		AtomicReference<Object> seen = new AtomicReference<>();
+		this.messageStore.registerMessageGroupExpiryCallback((store, group) -> seen.set(group.getGroupId()));
+		this.messageStore.expireMessageGroups(-1);
+		assertThat(seen.get()).isEqualTo(original);
+
+		String legacy = "legacy-callback";
+		insertLegacyGroup(legacy);
+		JdbcMessageStore isolatedStore = new JdbcMessageStore(this.dataSource);
+		isolatedStore.registerMessageGroupExpiryCallback((store, group) -> {
+			if (UUIDConverter.getUUID(legacy).toString().equals(String.valueOf(group.getGroupId()))) {
+				seen.set(group.getGroupId());
+			}
+		});
+		isolatedStore.expireMessageGroups(-1);
+		assertThat(seen.get()).isEqualTo(UUIDConverter.getUUID(legacy).toString());
+	}
+
+	@Test
+	public void testPreservesOriginalGroupIdDefaultAndSetter() {
+		assertThat(this.messageStore.preservesOriginalGroupId()).isFalse();
+		assertThat(this.messageStore.isOriginalGroupIdRepresentable("order-123")).isTrue();
+		assertThat(this.messageStore.isOriginalGroupIdRepresentable(new Date())).isFalse();
+		this.messageStore.setPreservesOriginalGroupId(true);
+		assertThat(this.messageStore.preservesOriginalGroupId()).isTrue();
+		this.messageStore.setPreservesOriginalGroupId(false);
+
+		insertLegacyGroup("still-legacy");
+		assertThatExceptionOfType(IllegalStateException.class)
+				.isThrownBy(() -> this.messageStore.setPreservesOriginalGroupId(true));
+	}
+
+	private void insertLegacyGroup(String groupId) {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		Timestamp now = new Timestamp(System.currentTimeMillis());
+		template.update("""
+						INSERT into INT_MESSAGE_GROUP
+							(GROUP_KEY, REGION, COMPLETE, LAST_RELEASED_SEQUENCE, CREATED_DATE, UPDATED_DATE)
+						values (?, ?, 0, 0, ?, ?)
+						""",
+				UUIDConverter.getUUID(groupId).toString(), "DEFAULT", now, now);
+	}
+
+	private Map<String, Object> groupRow(Object groupId) {
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		return template.queryForMap(
+				"SELECT GROUP_KEY, GROUP_ID, GROUP_ID_TYPE, UPDATED_DATE from INT_MESSAGE_GROUP where GROUP_KEY=? and REGION=?",
+				UUIDConverter.getUUID(groupId).toString(), "DEFAULT");
+	}
+
+	private static String stringValue(Object value) {
+		return value == null ? null : value.toString().trim();
 	}
 
 }

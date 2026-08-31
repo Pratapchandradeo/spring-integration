@@ -41,7 +41,6 @@ import org.springframework.integration.support.MessageBuilder;
 import org.springframework.integration.support.locks.LockRegistry;
 import org.springframework.integration.test.support.TestApplicationContextAware;
 import org.springframework.integration.test.util.TestUtils;
-import org.springframework.integration.util.UUIDConverter;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageHandlingException;
@@ -559,7 +558,7 @@ public class AggregatorTests  implements TestApplicationContextAware {
 
 	private void checkLock(AbstractCorrelatingMessageHandler handler, String group, boolean expectedHeld) {
 		ReentrantLock lock = (ReentrantLock) TestUtils.<LockRegistry<?>>getPropertyValue(handler, "lockRegistry")
-				.obtain(UUIDConverter.getUUID(group).toString());
+				.obtain(handler.lockKey(group));
 		assertThat(lock.isHeldByCurrentThread()).isEqualTo(expectedHeld);
 	}
 

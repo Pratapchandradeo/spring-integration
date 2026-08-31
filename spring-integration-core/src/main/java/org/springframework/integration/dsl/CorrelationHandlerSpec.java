@@ -319,6 +319,20 @@ public abstract class CorrelationHandlerSpec<S extends CorrelationHandlerSpec<S,
 	}
 
 	/**
+	 * Whether to convert correlation / group ids to a UUID string before obtaining
+	 * a lock. If not set, the handler derives the value from
+	 * {@link org.springframework.integration.store.MessageGroupStore#preservesOriginalGroupId()}.
+	 * @param convert whether to UUID-convert lock keys
+	 * @return the endpoint spec
+	 * @since 7.2
+	 * @see AbstractCorrelatingMessageHandler#setConvertGroupIdToUuidLockKey(boolean)
+	 */
+	public S convertGroupIdToUuidLockKey(boolean convert) {
+		this.handler.setConvertGroupIdToUuidLockKey(convert);
+		return _this();
+	}
+
+	/**
 	 * Perform a
 	 * {@link org.springframework.integration.support.MessageBuilder#popSequenceDetails()}
 	 * for output message or not.

@@ -198,6 +198,37 @@ public interface MessageGroupStore extends BasicMessageGroupStore {
 	}
 
 	/**
+	 * Whether {@link #iterator()} and groups loaded from this store expose the
+	 * same group id (or an equivalent scalar) that was passed to
+	 * {@link #addMessagesToGroup(Object, Message...)}.
+	 * <p>Return {@code false} if {@link #iterator()} / {@link MessageGroup#getGroupId()}
+	 * may not be the object passed to {@code addMessagesToGroup} (for example a
+	 * store that hashes ids into a fixed-width column and yields that hash).
+	 * Default {@code true} matches in-memory, MongoDB, and key-value stores
+	 * that already keep the original (or its {@code toString()}).
+	 * Custom hashing stores <em>must</em> override and return {@code false}.
+	 * @return true if original group ids are preserved
+	 * @since 7.2
+	 */
+	default boolean preservesOriginalGroupId() {
+		return true;
+	}
+
+	/**
+	 * Whether this group id can be exposed as the original object from
+	 * {@link #iterator()} / {@link #getMessageGroup(Object)}.
+	 * Default {@code true}. Stores that persist only some key types return
+	 * {@code false} for keys they would store as a non-reconstructable sentinel
+	 * so correlating handlers can keep UUID lock identity for those keys.
+	 * @param groupId the group identifier
+	 * @return true if the original group id can be reconstructed
+	 * @since 7.2
+	 */
+	default boolean isOriginalGroupIdRepresentable(Object groupId) {
+		return true;
+	}
+
+	/**
 	 * Invoked when a MessageGroupStore expires a group.
 	 */
 	@FunctionalInterface

@@ -29,6 +29,12 @@ See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] fo
 The `DefaultErrorMessageStrategy` now preserves the original headers when building the `ErrorMessage`.
 See xref:error-handling.adoc[] for more information.
 
+`MessageGroupStore` now exposes `preservesOriginalGroupId()` and `isOriginalGroupIdRepresentable(Object)`.
+The default is `true` (in-memory, MongoDB, and key-value stores already keep the original group id).
+Custom stores that hash ids and yield that hash from `iterator()` / `MessageGroup.getGroupId()` *must* override `preservesOriginalGroupId()` to `false`.
+`AbstractCorrelatingMessageHandler` locks on a canonical `String` of the original correlation id when the store reports that originals are preserved; otherwise it keeps the historical UUID lock key.
+See xref:aggregator.adoc#lock-registry[Lock Registry].
+
 [[x7.2-amqp-changes]]
 === AMQP Support Changes
 
@@ -43,6 +49,12 @@ See xref:amqp/outbound-channel-adapter.adoc[] for more information.
 The `METADATA_VALUE` column in the `JdbcMetadataStore` schema scripts is now `NOT NULL`.
 Existing databases created with older scripts should remove any null-valued rows and alter the column to `NOT NULL` when upgrading.
 See xref:jdbc/metadata-store.adoc[] for more information.
+
+`JdbcMessageStore` now persists the original group id in `GROUP_ID` / `GROUP_ID_TYPE` alongside the UUID `GROUP_KEY`.
+Existing databases must `ALTER TABLE INT_MESSAGE_GROUP` (sample scripts: `schema-alter-group-id-*.sql`).
+`iterator()` and expiry callbacks now see the original scalar for new rows.
+`preservesOriginalGroupId()` stays `false` until `setPreservesOriginalGroupId(true)` after 7.1 writers are gone and no legacy both-`NULL` rows remain.
+See xref:jdbc/message-store.adoc#jdbc-original-group-id[Original Group Id].
 
 [[x7.2-http-changes]]
 === HTTP Support Changes

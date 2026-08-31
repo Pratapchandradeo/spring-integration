@@ -9,3 +9,20 @@
 
 The `spring-integration-syslog` module now provides a UDP/TCP outbound channel adapter, XML namespace support, and a Java DSL factory (`Syslog.outboundAdapter`).
 See xref:syslog.adoc#syslog-outbound-adapter[Syslog Outbound Channel Adapter] for more information.
+
+[[x7.2-history-jdbc-original-group-id]]
+=== JDBC Original Group Id
+
+`INT_MESSAGE_GROUP` gained nullable `GROUP_ID` and `GROUP_ID_TYPE` columns.
+`JdbcMessageStore.iterator()` now yields the original scalar group id for new rows (a compatibility break for callbacks that assumed `GROUP_KEY` UUID strings).
+`JdbcMessageStore.preservesOriginalGroupId()` defaults to `false`; call `setPreservesOriginalGroupId(true)` only when `countLegacyGroupIds()` is `0`.
+See xref:jdbc/message-store.adoc#jdbc-original-group-id[Original Group Id].
+
+[[x7.2-history-acmh-lock-keys]]
+=== Aggregator Lock Keys
+
+`AbstractCorrelatingMessageHandler` locks on a canonical `String` of the original correlation id when the store preserves original group ids.
+JDBC handlers keep UUID lock keys until that store opt-in.
+`setConvertGroupIdToUuidLockKey(boolean)` (Java / DSL only) forces the historical UUID keys.
+The protected `getExpireGroupScheduledFutures()` map is now `Map<String, ScheduledFuture<?>>` (was keyed by `UUID`).
+See xref:aggregator.adoc#lock-registry[Lock Registry].

@@ -237,6 +237,23 @@ public class OracleJdbcMessageStoreTests implements OracleContainerTest {
 
 	@Test
 	@Transactional
+	public void testOriginalGroupIdPersistedAndExposed() {
+		String groupId = "order-123";
+		this.messageStore.addMessagesToGroup(groupId, MessageBuilder.withPayload("foo").build());
+		String uuid = UUIDConverter.getUUID(groupId).toString();
+		JdbcTemplate template = new JdbcTemplate(this.dataSource);
+		var row = template.queryForMap(
+				"SELECT GROUP_ID, GROUP_ID_TYPE from INT_MESSAGE_GROUP where GROUP_KEY=? and REGION=?",
+				uuid, "JdbcMessageStoreTests");
+		assertThat(row.get("GROUP_ID")).isEqualTo(groupId);
+		assertThat(row.get("GROUP_ID_TYPE")).isEqualTo("STRING");
+		assertThat(this.messageStore.getMessageGroup(groupId).getGroupId()).isEqualTo(groupId);
+		assertThat(this.messageStore.getMessageGroup(uuid).getGroupId()).isEqualTo(groupId);
+		assertThat(this.messageStore.iterator().next().getGroupId()).isEqualTo(groupId);
+	}
+
+	@Test
+	@Transactional
 	public void testAddAndRemoveMessageFromMessageGroup() {
 		String groupId = "X";
 		Message<String> message = MessageBuilder.withPayload("foo").setCorrelationId(groupId).build();
